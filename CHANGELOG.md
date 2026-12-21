@@ -35,3 +35,8 @@
 - Notes are listed by page.
 - The reading position is saved apart from the recovery snapshots.
 - GitHub Actions checks every pull request and builds all five platforms.
+- PDFs that forbid copying are respected even when they allow printing. Fixed by
+  pdfrx 3.8.1, which needs Flutter 3.50.
+- Highlights and notes can be saved into a separate PDF for other readers.
+- Added dark pages and two-page view, including right to left.
+- Chosen PDFs can be added from a folder on macOS, Windows and Linux.

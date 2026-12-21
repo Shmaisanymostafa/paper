@@ -15,6 +15,8 @@ import 'reader_screen.dart';
 import '../domain/library_listing.dart';
 import 'strings.dart';
 import 'file_access_dialog.dart';
+import 'folder_selection_dialog.dart';
+import '../services/folder_discovery.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
@@ -23,6 +25,7 @@ class LibraryScreen extends StatefulWidget {
     required this.onSettingsChanged,
     required this.strings,
     this.readerBuilder,
+    this.pickFolder,
     super.key,
   });
   final LibraryRepository repository;
@@ -32,6 +35,9 @@ class LibraryScreen extends StatefulWidget {
 
   /// Test seam: the real reader needs the native PDF renderer.
   final Widget Function(PaperDocument document)? readerBuilder;
+
+  /// Test seam for the system folder picker.
+  final Future<String?> Function()? pickFolder;
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -159,14 +165,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       );
     } else {
-      if (!_explainedImport && (_library?.documents.isEmpty ?? true)) {
-        final accepted = await showDialog<bool>(
-          context: context,
-          builder: (_) => FileAccessDialog(strings: s),
-        );
-        if (accepted != true || !mounted) return;
-        _explainedImport = true;
-      }
+      if (!await _explainImport()) return;
       final file = await fs.openFile(
         acceptedTypeGroups: const [
           fs.XTypeGroup(
@@ -186,6 +185,75 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await _load();
     if (mounted) await _read(doc);
   }, error: 'importError');
+
+  /// False when the person cancels or this screen is gone.
+  Future<bool> _explainImport() async {
+    if (_explainedImport || !(_library?.documents.isEmpty ?? true)) {
+      return mounted;
+    }
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (_) => FileAccessDialog(strings: s),
+    );
+    if (accepted != true || !mounted) return false;
+    return _explainedImport = true;
+  }
+
+  // Phones return provider links instead of folders, which need their own
+  // permission-aware adapter.
+  static final _folderSupported =
+      Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
+  Future<void> _importFolder() => _run(() async {
+    if (!await _explainImport()) return;
+    final path = await (widget.pickFolder ?? fs.getDirectoryPath)();
+    if (path == null) return;
+    final found = await FolderDiscovery().scan(
+      Directory(path),
+      cancelled: () => !mounted,
+    );
+    if (!mounted) return;
+    final chosen = await showDialog<List<FolderPdfCandidate>>(
+      context: context,
+      builder: (_) => FolderSelectionDialog(
+        candidates: found.candidates,
+        strings: s,
+        incomplete: found.incomplete,
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    var added = 0;
+    for (final candidate in chosen) {
+      try {
+        // The list is a snapshot: refuse anything that is no longer a file.
+        if (await FileSystemEntity.type(candidate.path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          continue;
+        }
+        await widget.repository.importPdf(
+          name: p.basename(candidate.path),
+          bytes: File(candidate.path).openRead(),
+        );
+        added++;
+      } on LibraryFormatException {
+        continue;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    await _load();
+    if (!mounted) return;
+    final failed = chosen.length - added;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          s[failed == 0 ? 'folderAdded' : 'folderAddedSome']
+              .replaceAll('{added}', '$added')
+              .replaceAll('{failed}', '$failed'),
+        ),
+      ),
+    );
+  }, error: 'folderError');
 
   Future<void> _read(PaperDocument doc) async {
     await widget.repository.verifyDocument(doc);
@@ -670,6 +738,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   icon: const Icon(Icons.add),
                                   label: Text(s['open']),
                                 ),
+                                if (_folderSupported)
+                                  OutlinedButton.icon(
+                                    onPressed: _busy ? null : _importFolder,
+                                    icon: const Icon(
+                                      Icons.create_new_folder_outlined,
+                                    ),
+                                    label: Text(s['folderOpen']),
+                                  ),
                                 OutlinedButton.icon(
                                   onPressed: _busy
                                       ? null

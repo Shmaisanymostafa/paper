@@ -59,19 +59,26 @@ rotation-aware conversion. Export is JSON containing the exact PDF fingerprint,
 bookmarks and annotations. Import rejects different PDFs, bad geometry,
 out-of-range pages, oversized payloads and conflicting IDs, and merges identical
 retries without duplicates. No annotation is embedded, flattened or written into
-the source PDF. Highlights do not hide or redact underlying text.
+the source PDF.
+
+`AnnotatedCopy` writes them into a separate PDF as standard Highlight and Text
+annotations through PDFium, keeping the rest of the document. It refuses
+encrypted files and files over 64 MiB, checks the fingerprint before and after,
+and reopens the result. Rewriting a signed PDF invalidates its signature, which
+the dialog says. Bookmarks are not included. Highlights do not hide or redact underlying text.
 
 ## Responsive UI
 
 Desktop has a library rail and a reader tool panel. Narrow screens use a drawer
 and bottom-sheet tools. Material localization and app strings follow English or
 Arabic; PDFs retain their own layout and text direction. System/light/dark UI
-does not invert or change document colors. IBM Plex is locally bundled. PDF font
+does not invert or change document colors; **Dark pages** is a separate display
+choice that recolors rendering only. Two-page view shows page 1 alone as a cover. IBM Plex is locally bundled. PDF font
 substitution may differ from the authoring app and requires document testing.
 
 ## Extension points
 
-Form writing, standard embedded annotations and Save a Copy require a separate
+Form writing requires a separate
 document-editing adapter and genuine round-trip tests. Do not implement those by
 painting a Flutter overlay and calling the PDF saved. OCR, signed-PDF handling,
 content redaction, operating-system file associations and printing are separate

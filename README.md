@@ -24,13 +24,17 @@ backend, advertising, analytics, remote font loading or app update service.
 - Library title search, clear search, result counts and recent/title/import sorting.
 - Explicit system print dialog on Apple/Android (whole document, uniform page sizes, unprotected PDFs up to 64 MiB; notes excluded).
 - Annotation JSON import/export, bound to the exact PDF fingerprint.
+- Save a separate PDF with highlights and notes written in as standard annotations.
+- Dark pages and two-page view, left to right or right to left; display only.
+- Add chosen PDFs from a folder on macOS, Windows and Linux.
 - Password dialog for encrypted PDFs, without saving passwords.
 - English/Arabic with RTL, locally bundled IBM Plex, light/dark/system themes.
 - Checksummed metadata snapshots, serialized changes and previous-generation recovery.
 - Explicit removal of the imported copy, never the selected original file.
 
-Annotations are **app-local sidecars**, not standard annotations embedded in a
-PDF. They are not redactions. Share the original PDF plus the exported annotation
+Annotations are **app-local sidecars** beside an unchanged PDF. A separate copy
+can carry them as standard PDF annotations: macOS and Linux save it as a new
+file, and other platforms share it. They are not redactions. Share the original PDF plus the exported annotation
 JSON to carry them to another Cave Paper installation. On desktop, export uses
 Save As. Mobile also retains explicit copying of the JSON. Android, iOS, macOS
 and Windows offer native Share PDF with optional annotation JSON; actual native
@@ -46,7 +50,7 @@ PDF viewer automatically.**
 
 ## Start development
 
-Requirements are selected from pdfrx 2.12.0: **Flutter >=3.47, Dart >=3.13**.
+Requirements are selected from pdfrx 3.8.1: **Flutter >=3.50, Dart >=3.14**.
 Native PDFium requires a C toolchain. iOS needs Xcode on macOS; Windows needs
 Visual Studio's desktop C++ tools and Developer Mode; Linux needs Flutter's GTK
 build dependencies. Native code and engine binaries are downloaded at build time,

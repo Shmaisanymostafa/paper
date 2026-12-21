@@ -5,6 +5,20 @@ class PaperStrings {
   String get appName => isArabic ? 'كهف للملفات' : 'Cave Paper';
   String operator [](String key) => (isArabic ? ar : en)[key] ?? en[key] ?? key;
   static const en = <String, String>{
+    'annotatedCopy': 'Save a PDF with highlights and notes…',
+    'annotatedCopyDetail': 'Creates a separate PDF with your highlights and notes inside it, so other PDF apps can show them. Anyone who gets the copy can read them. Bookmarks are not included. If the PDF is digitally signed, the copy’s signature will no longer be valid. Your original stays unchanged.',
+    'annotatedCopyError': 'Copy not saved. Choose a new .pdf filename outside the library. Protected files and files over 64 MiB are not supported.',
+    'pageDisplay': 'Page display…',
+    'pageSpreadSingle': 'One page',
+    'pageSpreadFacing': 'Two pages, left to right',
+    'pageSpreadFacingRtl': 'Two pages, right to left',
+    'darkPages': 'Dark pages',
+    'darkPagesHint':
+        'Changes how pages look here, not the PDF or its printed copies.',
+    'folderOpen': 'Add from a folder',
+    'folderError': 'This folder could not be read. Choose another folder.',
+    'folderAdded': 'PDFs added: {added}',
+    'folderAddedSome': 'PDFs added: {added}. Could not add: {failed}. Each must be a valid PDF under 200 MiB.',
     'folderSelectTitle': 'Choose PDFs to copy',
     'folderSelectHint': 'Select up to the shown limit. Only selected files will be copied into Paper. Originals stay unchanged. This does not enable folder syncing.',
     'folderSelectIncomplete':
@@ -165,6 +179,20 @@ class PaperStrings {
     'annotationsError': 'The annotation file is invalid, too large, or belongs to a different PDF. Existing notes were kept.',
   };
   static const ar = <String, String>{
+    'annotatedCopy': 'حفظ ملف PDF مع التظليل والملاحظات…',
+    'annotatedCopyDetail': 'ينشئ ملف PDF منفصلاً يحتوي على تظليلك وملاحظاتك لتظهر في تطبيقات PDF الأخرى. يمكن لأي شخص يحصل على النسخة قراءتها. لا تُضمَّن الإشارات المرجعية. إذا كان الملف موقّعاً رقمياً فلن يبقى التوقيع صالحاً في النسخة. يبقى ملفك الأصلي دون تغيير.',
+    'annotatedCopyError': 'لم تُحفظ النسخة. اختر اسم PDF جديداً خارج المكتبة. الملفات المحمية أو الأكبر من 64 ميبيبايت غير مدعومة.',
+    'pageDisplay': 'عرض الصفحات…',
+    'pageSpreadSingle': 'صفحة واحدة',
+    'pageSpreadFacing': 'صفحتان من اليسار إلى اليمين',
+    'pageSpreadFacingRtl': 'صفحتان من اليمين إلى اليسار',
+    'darkPages': 'صفحات داكنة',
+    'darkPagesHint':
+        'يغيّر مظهر الصفحات هنا فقط، وليس ملف PDF أو نسخه المطبوعة.',
+    'folderOpen': 'إضافة من مجلد',
+    'folderError': 'تعذرت قراءة هذا المجلد. اختر مجلداً آخر.',
+    'folderAdded': 'ملفات PDF المضافة: {added}',
+    'folderAddedSome': 'ملفات PDF المضافة: {added}. تعذرت إضافة: {failed}. يجب أن يكون كل ملف PDF صالحاً وأصغر من ٢٠٠ ميبيبايت.',
     'folderSelectTitle': 'اختر ملفات PDF لنسخها',
     'folderSelectHint': 'اختر حتى الحد الموضح. ستُنسخ الملفات المحددة فقط إلى كهف للملفات. تبقى الملفات الأصلية دون تغيير. لا يؤدي هذا إلى تفعيل مزامنة المجلد.',
     'folderSelectIncomplete':

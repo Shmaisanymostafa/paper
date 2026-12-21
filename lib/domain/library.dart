@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'page_display.dart';
+
 const librarySchema = 1;
 const maxImportBytes = 200 * 1024 * 1024;
 final documentIdPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -20,6 +22,8 @@ class PaperSettings {
     this.pinnedTools = 0,
     this.readerPanelVisible = true,
     this.libraryRailCollapsed = false,
+    this.pageSpread = PageSpread.single,
+    this.darkPages = false,
   });
   final Appearance appearance;
   final String language;
@@ -27,18 +31,24 @@ class PaperSettings {
   final int pinnedTools;
   final bool readerPanelVisible;
   final bool libraryRailCollapsed;
+  final PageSpread pageSpread;
+  final bool darkPages;
   PaperSettings copyWith({
     Appearance? appearance,
     String? language,
     int? pinnedTools,
     bool? readerPanelVisible,
     bool? libraryRailCollapsed,
+    PageSpread? pageSpread,
+    bool? darkPages,
   }) => PaperSettings(
     appearance: appearance ?? this.appearance,
     language: language ?? this.language,
     pinnedTools: pinnedTools ?? this.pinnedTools,
     readerPanelVisible: readerPanelVisible ?? this.readerPanelVisible,
     libraryRailCollapsed: libraryRailCollapsed ?? this.libraryRailCollapsed,
+    pageSpread: pageSpread ?? this.pageSpread,
+    darkPages: darkPages ?? this.darkPages,
   );
   Map<String, Object?> toJson() => {
     'appearance': appearance.name,
@@ -46,6 +56,8 @@ class PaperSettings {
     'pinnedTools': pinnedTools,
     'readerPanelVisible': readerPanelVisible,
     'libraryRailCollapsed': libraryRailCollapsed,
+    'pageSpread': pageSpread.name,
+    'darkPages': darkPages,
   };
   factory PaperSettings.fromJson(Map<String, dynamic> json) {
     final appearance = json['appearance'];
@@ -53,10 +65,14 @@ class PaperSettings {
     final pinnedTools = json['pinnedTools'] ?? 0;
     final readerPanelVisible = json['readerPanelVisible'] ?? true;
     final libraryRailCollapsed = json['libraryRailCollapsed'] ?? false;
+    final pageSpread = json['pageSpread'] ?? PageSpread.single.name;
+    final darkPages = json['darkPages'] ?? false;
     if (!Appearance.values.any((v) => v.name == appearance) ||
         !['en', 'ar'].contains(language) ||
         readerPanelVisible is! bool ||
         libraryRailCollapsed is! bool ||
+        !PageSpread.values.any((v) => v.name == pageSpread) ||
+        darkPages is! bool ||
         pinnedTools is! int ||
         pinnedTools < 0 ||
         pinnedTools > 255) {
@@ -68,6 +84,8 @@ class PaperSettings {
       pinnedTools: pinnedTools,
       readerPanelVisible: readerPanelVisible,
       libraryRailCollapsed: libraryRailCollapsed,
+      pageSpread: PageSpread.values.firstWhere((v) => v.name == pageSpread),
+      darkPages: darkPages,
     );
   }
 }

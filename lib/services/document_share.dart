@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:share_plus/share_plus.dart';
@@ -62,6 +63,8 @@ class DocumentShare {
     required PaperDocument document,
     required Rect origin,
     required bool includeAnnotations,
+    // Replaces the unchanged PDF, for a copy with its notes written in.
+    Uint8List? annotatedPdf,
     bool Function()? isActive,
   }) async {
     if (_busy) return;
@@ -79,7 +82,10 @@ class DocumentShare {
       final directory = await cache.createTemp(_prefix);
       // Path-backed files ignore name overrides on some native platforms.
       // Copy by streaming into a unique cache folder, never into the library.
-      final copy = await file.copy(p.join(directory.path, '$title.pdf'));
+      final target = p.join(directory.path, '$title.pdf');
+      final copy = annotatedPdf == null
+          ? await file.copy(target)
+          : await File(target).writeAsBytes(annotatedPdf, flush: true);
       if (isActive != null && !isActive()) {
         await directory.delete(recursive: true);
         return;

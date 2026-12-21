@@ -12,12 +12,16 @@ import 'package:pdfrx/pdfrx.dart';
 import '../data/library_repository.dart';
 import '../domain/library.dart';
 import '../domain/note_changes.dart';
+import '../domain/page_display.dart';
+import '../services/annotated_copy.dart';
+import '../services/exclusive_pdf_save.dart';
 import '../services/document_share.dart';
 import '../services/document_print.dart';
 import '../services/page_copy.dart';
 import 'strings.dart';
 import 'page_navigation.dart';
 import 'page_copy_dialog.dart';
+import 'page_display_dialog.dart';
 import 'reader_focus_frame.dart';
 import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
@@ -48,6 +52,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   final _documentShare = DocumentShare();
   bool _sharing = false, _printing = false, _copyingPages = false;
   int _pinnedTools = 0;
+  PageDisplay _display = (spread: PageSpread.single, darkPages: false);
   bool _pinsReady = false, _customizing = false, _focusMode = false;
   bool _encrypted = true, _allowsPrinting = false, _uniformPages = false;
   double _printWidth = 0, _printHeight = 0;
@@ -84,11 +89,18 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (mounted) {
       setState(() {
         _pinnedTools = state.settings.pinnedTools;
+        _display = (
+          spread: state.settings.pageSpread,
+          darkPages: state.settings.darkPages,
+        );
         if (!_panelChangedLocally) {
           _panelVisible = state.settings.readerPanelVisible;
         }
         _pinsReady = true;
       });
+      if (_pageCount > 0 && _display.spread != PageSpread.single) {
+        _fitAfterLayout(_page);
+      }
     }
   });
 
@@ -186,6 +198,10 @@ class _ReaderScreenState extends State<ReaderScreen>
         setState(() => _focusMode = true);
       case 'copyPages':
         unawaited(_copyPages());
+      case 'annotatedCopy':
+        unawaited(_saveAnnotatedCopy());
+      case 'display':
+        unawaited(_changeDisplay());
       case 'customize':
         unawaited(_customizeToolbar());
       case 'note':
@@ -345,6 +361,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       _pageCount = document.pages.length;
       _page = _document.lastPage.clamp(1, max(1, _pageCount)).toInt();
     });
+    if (_display.spread != PageSpread.single) _fitAfterLayout(_page);
     await _safely(() => _savePosition(openedAt: DateTime.now().toUtc()));
     try {
       final outline = await document.loadOutline();
@@ -701,7 +718,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
     field.dispose();
     if (number != null && _controller.isReady) {
-      await _controller.goToPage(pageNumber: number);
+      await _showPage(number);
     }
   }
 
@@ -825,6 +842,133 @@ class _ReaderScreenState extends State<ReaderScreen>
     } finally {
       if (mounted) setState(() => _copyingPages = false);
     }
+  }
+
+  Future<void> _saveAnnotatedCopy() async {
+    if (_copyingPages || _document.notes.isEmpty) return;
+    setState(() => _copyingPages = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(s['annotatedCopy']),
+          content: SingleChildScrollView(child: Text(s['annotatedCopyDetail'])),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s['cancel']),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(s['saveCopy']),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final document = _document;
+      if (!ExclusivePdfSave.supported) {
+        // No Save As that refuses to replace files here: use the share sheet.
+        final bytes = await AnnotatedCopy().create(
+          repository: widget.repository,
+          document: document,
+        );
+        if (!mounted) return;
+        final box = context.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        await _documentShare.share(
+          repository: widget.repository,
+          document: document,
+          origin: box.localToGlobal(Offset.zero) & box.size,
+          includeAnnotations: false,
+          annotatedPdf: bytes,
+          isActive: () => mounted && !_closing,
+        );
+        return;
+      }
+      final target = await fs.getSaveLocation(
+        suggestedName: '${DocumentShare.safeName(document.title)}-notes.pdf',
+      );
+      if (target == null || !mounted) return;
+      final bytes = await AnnotatedCopy().create(
+        repository: widget.repository,
+        document: document,
+      );
+      if (!mounted) return;
+      await PageCopy.saveNewFile(
+        path: target.path,
+        bytes: bytes,
+        libraryRoot: widget.repository.root,
+      );
+      _message('copyPagesDone');
+    } catch (_) {
+      _message('annotatedCopyError');
+    } finally {
+      if (mounted) setState(() => _copyingPages = false);
+    }
+  }
+
+  Future<void> _changeDisplay() async {
+    final next = await showDialog<PageDisplay>(
+      context: context,
+      builder: (_) => PageDisplayDialog(initial: _display, strings: s),
+    );
+    if (next == null || !mounted || next == _display) return;
+    final relayout = next.spread != _display.spread;
+    setState(() => _display = next);
+    _panelChanges.value++;
+    if (relayout) _fitAfterLayout(_page);
+    await _safely(
+      () => widget.repository.setPageDisplay(
+        spread: next.spread,
+        darkPages: next.darkPages,
+      ),
+    );
+  }
+
+  /// Moves to [page]. In two-page view the whole pair is shown, because going
+  /// to the page alone would zoom in until its neighbor is off screen.
+  Future<void> _showPage(
+    int page, {
+    bool refit = false,
+    PdfPageAnchor? anchor,
+  }) async {
+    if (!_controller.isReady) return;
+    if (_display.spread == PageSpread.single && !refit) {
+      return _controller.goToPage(pageNumber: page, anchor: anchor);
+    }
+    final layout = _controller.layout;
+    final index = layout.spreadIndexOf(page);
+    final bounds = index < 0
+        ? layout.pageLayouts[page - 1]
+        : layout.spreadBounds[index];
+    // The full width keeps one zoom level for the cover and every pair.
+    await _controller.goToArea(
+      rect: Rect.fromLTWH(
+        0,
+        bounds.top - layout.margin,
+        layout.documentSize.width,
+        bounds.height + 2 * layout.margin,
+      ),
+      anchor: anchor ?? PdfPageAnchor.top,
+    );
+  }
+
+  /// The zoom that suited the previous arrangement does not fit the new one.
+  void _fitAfterLayout(int page) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showPage(page, refit: true));
+      });
+
+  VoidCallback? _turnPage({required bool forward}) {
+    final target = adjacentPage(
+      _page,
+      forward: forward,
+      pageCount: _pageCount,
+      spread: _display.spread,
+    );
+    if (target == null) return null;
+    return () => unawaited(_showPage(target));
   }
 
   Future<void> _export() => _safely(() async {
@@ -1020,8 +1164,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                             ListTile(
                               leading: const Icon(Icons.bookmark),
                               title: Text('${s['page']} $page'),
-                              onTap: () =>
-                                  _controller.goToPage(pageNumber: page),
+                              onTap: () => _showPage(page),
                               trailing: IconButton(
                                 tooltip: s['unbookmark'],
                                 icon: const Icon(Icons.close),
@@ -1079,9 +1222,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                       maxLines: 3,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    onTap: () => _controller.goToPage(
-                                      pageNumber: note.page,
-                                    ),
+                                    onTap: () => _showPage(note.page),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -1113,9 +1254,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                       document: _controller.document,
                       pageNumber: page,
                       maximumDpi: 72,
+                      darkMode: _display.darkPages
+                          ? const PdfDarkModeSettings()
+                          : null,
                     ),
-                    onSelected: (page) =>
-                        unawaited(_controller.goToPage(pageNumber: page)),
+                    onSelected: (page) => unawaited(_showPage(page)),
                   )
                 else
                   _empty('opening'),
@@ -1202,10 +1345,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       page: _page,
       pageCount: _pageCount,
       strings: s,
-      onPrevious: ready
-          ? () => _controller.goToPage(pageNumber: _page - 1)
-          : null,
-      onNext: ready ? () => _controller.goToPage(pageNumber: _page + 1) : null,
+      onPrevious: _turnPage(forward: false),
+      onNext: _turnPage(forward: true),
       onChoose: ready ? _goTo : null,
     );
     return PopScope(
@@ -1291,7 +1432,29 @@ class _ReaderScreenState extends State<ReaderScreen>
                               'copyPages',
                             ),
                           ),
+                        if (ExclusivePdfSave.supported ||
+                            DocumentShare.supported)
+                          PopupMenuItem(
+                            value: 'annotatedCopy',
+                            enabled:
+                                ready &&
+                                !_copyingPages &&
+                                !_encrypted &&
+                                _document.notes.isNotEmpty,
+                            child: _toolLabel(
+                              Icons.edit_document,
+                              'annotatedCopy',
+                            ),
+                          ),
                         const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: 'display',
+                          enabled: _pinsReady,
+                          child: _toolLabel(
+                            Icons.auto_stories_outlined,
+                            'pageDisplay',
+                          ),
+                        ),
                         PopupMenuItem(
                           value: 'focus',
                           child: _toolLabel(
@@ -1336,6 +1499,15 @@ class _ReaderScreenState extends State<ReaderScreen>
                         passwordProvider: _password,
                         params: PdfViewerParams(
                           onViewerReady: _ready,
+                          layoutStrategy: switch (_display.spread) {
+                            PageSpread.single => const SequentialPagesLayout(),
+                            PageSpread.facing => const FacingPagesLayout(),
+                            PageSpread.facingRightToLeft =>
+                              const FacingPagesLayout(rightToLeft: true),
+                          },
+                          darkMode: _display.darkPages
+                              ? const PdfDarkModeSettings()
+                              : null,
                           customizeContextMenuItems: (params, items) =>
                               appendSelectionActions(
                                 items,
@@ -1459,8 +1631,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                             IconButton(
                               tooltip: s['fit'],
                               onPressed: ready
-                                  ? () => _controller.goToPage(
-                                      pageNumber: _page,
+                                  ? () => _showPage(
+                                      _page,
                                       anchor: PdfPageAnchor.all,
                                     )
                                   : null,

@@ -7,6 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:cave_paper/data/library_repository.dart';
 import 'package:cave_paper/data/offline_policy.dart';
+import 'package:cave_paper/domain/page_display.dart';
 import 'package:cave_paper/ui/reader_screen.dart';
 import 'package:cave_paper/ui/strings.dart';
 
@@ -100,6 +101,39 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'Cave Paper');
         await waitFor(() => find.byType(ListTile).evaluate().isNotEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Page display…'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Two pages, left to right'));
+        await tester.tap(find.text('Dark pages'));
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        final viewer = tester.widget<PdfViewer>(find.byType(PdfViewer));
+        expect(viewer.params.layoutStrategy, const FacingPagesLayout());
+        expect(viewer.params.darkMode, isNotNull);
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) => w is IconButton && w.tooltip == 'Next page',
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        final controller = viewer.controller!;
+        for (final page in [2, 3]) {
+          expect(
+            controller.visibleRect.inflate(1).left,
+            lessThanOrEqualTo(controller.layout.pageLayouts[page - 1].left),
+          );
+          expect(
+            controller.visibleRect.inflate(1).right,
+            greaterThanOrEqualTo(controller.layout.pageLayouts[page - 1].right),
+          );
+        }
+        final display = (await repo.load()).settings;
+        expect(display.pageSpread, PageSpread.facing);
+        expect(display.darkPages, isTrue);
         expect(tester.takeException(), isNull);
         await open('ar', const Size(390, 844));
         expect(

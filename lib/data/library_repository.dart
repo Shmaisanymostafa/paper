@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../domain/library.dart';
+import '../domain/page_display.dart';
 
 class LibraryRepository {
   LibraryRepository(
@@ -375,6 +376,18 @@ class LibraryRepository {
   Future<PaperLibrary> setLibraryRailCollapsed(bool collapsed) => _mutate(
     (state) => state.copyWith(
       settings: state.settings.copyWith(libraryRailCollapsed: collapsed),
+    ),
+  );
+
+  Future<PaperLibrary> setPageDisplay({
+    required PageSpread spread,
+    required bool darkPages,
+  }) => _mutate(
+    (state) => state.copyWith(
+      settings: state.settings.copyWith(
+        pageSpread: spread,
+        darkPages: darkPages,
+      ),
     ),
   );
 
