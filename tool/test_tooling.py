@@ -92,6 +92,21 @@ class ToolingTests(unittest.TestCase):
         permissions = {p.get(android + 'name') for p in manifest.findall('uses-permission')}
         self.assertFalse(permissions & forbidden)
 
+    def test_android_never_backs_up_documents_to_the_cloud(self):
+        source = HERE.parent / 'android/app/src/main'
+        android = '{http://schemas.android.com/apk/res/android}'
+        app = ET.parse(source / 'AndroidManifest.xml').getroot().find('application')
+        self.assertEqual(app.get(android + 'allowBackup'), 'false')
+        self.assertEqual(app.get(android + 'dataExtractionRules'), '@xml/data_extraction_rules')
+        rules = ET.parse(source / 'res/xml/data_extraction_rules.xml').getroot()
+        excluded = {e.get('domain') for e in rules.findall('cloud-backup/exclude') if e.get('path') == '.'}
+        self.assertEqual(excluded, {'root', 'file', 'database', 'sharedpref', 'external'})
+
+    def test_android_release_never_uses_the_debug_key(self):
+        gradle = (HERE.parent / 'android/app/build.gradle.kts').read_text()
+        self.assertNotIn('getByName("debug")', gradle)
+        self.assertIn('signingConfigs.findByName("release")', gradle)
+
     def test_ios_open_in_is_pdf_viewer_not_forced_owner(self):
         plist = plistlib.loads((HERE.parent / 'ios/Runner/Info.plist').read_bytes())
         self.assertFalse(plist['FlutterDeepLinkingEnabled'])
