@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  FLUTTER_VERSION: 3.47.6
+  FLUTTER_VERSION: 3.50.3
 
 defaults:
   run:
@@ -65,11 +65,11 @@ jobs:
       - name: Analyze and test
         if: matrix.target == 'linux'
         run: python3 tool/check.py
-      - name: Test page copies with the real PDF engine
+      - name: Test copies and permissions with the real PDF engine
         if: matrix.target == 'linux'
         run: |
           PDFIUM_PATH="$PWD/build/native_assets/linux/libpdfium.so" flutter test --no-pub \
-            test/page_copy_native_test.dart test/page_rotation_native_test.dart
+            test/*_native_test.dart
       - name: Build and run on Linux
         if: matrix.target == 'linux'
         run: |

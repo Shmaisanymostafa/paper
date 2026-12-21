@@ -1,15 +1,17 @@
 # Dependency and licensing review
 
-Reviewed 2026-11-12 from primary package/upstream sources. This is an engineering
+Reviewed 2026-11-12 from primary package/upstream sources; versions updated
+2026-12-21. This is an engineering
 inventory, not a claim that every resolved binary has been qualified.
 
 | Selected component | License | Review and remaining requirement |
 | --- | --- | --- |
 | Cave Paper source | MIT | Full license at repository root |
 | Flutter/Dart SDK | BSD-style plus engine notices | Not bundled here; verify exact chosen SDK notices |
-| material_ui 1.0.0 | BSD-3-Clause | Official Flutter standalone Material; use its own localizations |
-| pdfrx 2.12.0 | MIT | Viewer/search/outline API inspected; notice included |
-| pdfium_flutter / pdfium_dart | MIT wrappers | Resolve exact versions and platform hooks after pub get |
+| material_ui 1.14.0 | BSD-3-Clause | Official Flutter standalone Material; use its own localizations |
+| pdfrx 3.8.1 | MIT | Viewer/search/outline API inspected; notice included |
+| pdfium_flutter 0.4.4 / pdfium_dart 0.4.5 | MIT wrappers | pdfium_dart is used directly to write annotations. Its hook now checks each PDFium archive against a pinned SHA-256 |
+| ffi 2.2.0 | BSD-3-Clause | Native memory for those calls |
 | pdfrx_engine | MIT | Transitive engine selected by pdfrx; not manually overridden |
 | PDFium native builds | BSD-style + third-party licenses | Exact artifacts/notices must be collected and inspected |
 | file_selector 1.0.4 | BSD-3-Clause | Open on all five targets; Save As unavailable on Android/iOS |
@@ -21,8 +23,12 @@ inventory, not a claim that every resolved binary has been qualified.
 
 ## Version and offline findings
 
-The selected pdfrx release requires Flutter >=3.47/Dart >=3.13. Its source was
-inspected at `b500740c3952af87502aa33dbc0bba900783f397`. It uses the
+The selected pdfrx release requires Flutter >=3.50/Dart >=3.14. Version 2.12.0
+swapped the copy and print permission bits, so copying a protected PDF could be
+allowed; 3.4.2 and later fix this and `test/pdf_permissions_native_test.dart`
+guards it. The PDFium build, chromium/8125, did not change in the upgrade. The
+source of 2.12.0 was inspected at `b500740c3952af87502aa33dbc0bba900783f397`;
+3.8.1 has not had the same full source review. It uses the
 `material_ui` family, so this application uses that consistently, including its
 localization delegates. No Syncfusion or proprietary/commercial-license PDF SDK
 has been selected.
