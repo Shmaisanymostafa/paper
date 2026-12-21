@@ -22,12 +22,16 @@ class LibraryScreen extends StatefulWidget {
     required this.settings,
     required this.onSettingsChanged,
     required this.strings,
+    this.readerBuilder,
     super.key,
   });
   final LibraryRepository repository;
   final PaperSettings settings;
   final Future<void> Function(PaperSettings) onSettingsChanged;
   final PaperStrings strings;
+
+  /// Test seam: the real reader needs the native PDF renderer.
+  final Widget Function(PaperDocument document)? readerBuilder;
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -36,6 +40,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final _external = ExternalDocuments();
   final List<String> _pendingExternal = [];
   bool _openingExternal = false;
+  final List<String> _openReaders = [];
+  final _readerClosed = ValueNotifier<int>(0);
   PaperLibrary? _library;
   bool _busy = false, _savingRail = false, _settingsOpen = false;
   bool _explainedImport = false;
@@ -59,6 +65,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _readerClosed.dispose();
     _external.dispose();
     for (final path in _pendingExternal) {
       unawaited(_external.release(path));
@@ -92,7 +99,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           await _external.release(path);
           released = true;
           await _load();
-          if (mounted) await _read(doc);
+          // Do not wait for this reader to close, or the next PDF opened from
+          // the system would appear to do nothing.
+          await widget.repository.verifyDocument(doc);
+          if (mounted) unawaited(_showReader(doc));
         } catch (_) {
           if (!released) await _external.release(path);
           if (mounted) {
@@ -179,17 +189,30 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _read(PaperDocument doc) async {
     await widget.repository.verifyDocument(doc);
-    if (!mounted) return;
+    if (mounted) await _showReader(doc);
+  }
+
+  /// Shows [doc] above any open reader, so going back returns to that one with
+  /// its place and unsaved input intact. Completes when this reader closes.
+  Future<void> _showReader(PaperDocument doc) async {
+    if (_openReaders.lastOrNull == doc.id) return;
+    _openReaders.add(doc.id);
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ReaderScreen(
-          repository: widget.repository,
-          document: doc,
-          strings: s,
-        ),
+        builder: (_) =>
+            widget.readerBuilder?.call(doc) ??
+            ReaderScreen(
+              repository: widget.repository,
+              document: doc,
+              strings: s,
+              readerClosed: _readerClosed,
+            ),
       ),
     );
-    if (mounted) await _load();
+    _openReaders.removeLast();
+    if (!mounted) return;
+    _readerClosed.value++;
+    await _load();
   }
 
   Future<void> _rename(PaperDocument doc) async {

@@ -14,6 +14,11 @@ typedef _FreeNative = Void Function(Pointer<Void>);
 /// POSIX no-replace publication: writes a private staged file completely before
 /// atomically linking it to the chosen name. The destination is never opened for
 /// writing, including when another process creates or replaces it concurrently.
+///
+/// The macOS sandbox grants access to the chosen file only, not its folder, so
+/// staging beside it can be refused. The chosen name is then created exclusively
+/// and written directly. That still never replaces an existing file or link, but
+/// it is not atomic: other apps can see the file while it is being written.
 class ExclusivePdfSave {
   static bool get supported => Platform.isMacOS || Platform.isLinux;
 
@@ -23,6 +28,8 @@ class ExclusivePdfSave {
     required Directory libraryRoot,
     // Deterministic race/failure test seam, not used by the app UI.
     Future<void> Function()? beforePublish,
+    // Test seam for a folder the sandbox does not let the app write to.
+    Future<Directory> Function(Directory parent)? createStaging,
   }) async {
     if (!supported ||
         bytes.isEmpty ||
@@ -39,7 +46,15 @@ class ExclusivePdfSave {
         'Choose a location outside the library.',
       );
     }
-    final staging = await Directory(parent).createTemp('.paper-copy-');
+    final Directory staging;
+    try {
+      staging = await (createStaging ?? _createStaging)(Directory(parent));
+    } on FileSystemException catch (error) {
+      if (!_accessDenied(error)) rethrow;
+      await beforePublish?.call();
+      await _createExclusively(destination, bytes);
+      return;
+    }
     try {
       final staged = File(p.join(staging.path, 'copy.pdf'));
       await staged.writeAsBytes(bytes, flush: true);
@@ -53,6 +68,29 @@ class ExclusivePdfSave {
       } on FileSystemException {
         /* Keep evidence; publication outcome is unchanged. */
       }
+    }
+  }
+
+  static Future<Directory> _createStaging(Directory parent) =>
+      parent.createTemp('.paper-copy-');
+
+  // EPERM is how the macOS sandbox refuses; EACCES is ordinary permissions.
+  static bool _accessDenied(FileSystemException error) =>
+      const [1, 13].contains(error.osError?.errorCode);
+
+  static Future<void> _createExclusively(String path, Uint8List bytes) async {
+    // O_EXCL: fails if any file or link, even a dangling one, has this name.
+    final file = await File(path).create(exclusive: true);
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      // This call created the file, so an incomplete copy is ours to remove.
+      try {
+        await file.delete();
+      } on FileSystemException {
+        /* The original write failure is the useful error. */
+      }
+      rethrow;
     }
   }
 

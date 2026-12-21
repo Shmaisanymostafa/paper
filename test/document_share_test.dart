@@ -229,6 +229,25 @@ void main() {
     );
   });
 
+  test('old share copies are removed, recent and foreign ones kept', () async {
+    Future<Directory> folder(String name) async {
+      final dir = await Directory('${temp.path}/$name').create();
+      await File('${dir.path}/copy.pdf').writeAsString('private');
+      return dir;
+    }
+
+    final own = await folder('cave-paper-share-old');
+    final foreign = await folder('another-app');
+    final exporter = DocumentShare(temporaryDirectory: () async => temp);
+    await exporter.removeStaleCopies();
+    expect(await own.exists(), isTrue);
+    await exporter.removeStaleCopies(
+      now: DateTime.now().add(const Duration(hours: 25)),
+    );
+    expect(await own.exists(), isFalse);
+    expect(await foreign.exists(), isTrue);
+  });
+
   test('closed reader never reaches native share', () async {
     var calls = 0;
     final exporter = DocumentShare(

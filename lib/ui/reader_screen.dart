@@ -29,11 +29,15 @@ class ReaderScreen extends StatefulWidget {
     required this.repository,
     required this.document,
     required this.strings,
+    this.readerClosed,
     super.key,
   });
   final LibraryRepository repository;
   final PaperDocument document;
   final PaperStrings strings;
+
+  /// Fires when another reader closes; it may have changed this document.
+  final Listenable? readerClosed;
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
@@ -71,6 +75,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _document = widget.document;
     _page = _document.lastPage;
     WidgetsBinding.instance.addObserver(this);
+    widget.readerClosed?.addListener(_reloadDocument);
     unawaited(_loadPins());
   }
 
@@ -229,6 +234,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.readerClosed?.removeListener(_reloadDocument);
     _pageTimer?.cancel();
     _searcher?.removeListener(_refreshSearch);
     _searcher?.dispose();
@@ -246,6 +252,17 @@ class _ReaderScreenState extends State<ReaderScreen>
       unawaited(_savePage());
     }
   }
+
+  void _reloadDocument() => unawaited(
+    _safely(() async {
+      final state = await widget.repository.load();
+      final document = state.find(_document.id);
+      if (document == null || !mounted) return;
+      setState(() => _document = document);
+      _panelChanges.value++;
+      if (_controller.isReady) _controller.invalidate();
+    }),
+  );
 
   void _refreshSearch() {
     if (mounted) {
@@ -289,10 +306,19 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _savePosition({int? page, DateTime? openedAt}) async {
+    final library = await widget.repository.savePosition(
+      _document.id,
+      page: page,
+      openedAt: openedAt,
+    );
+    if (mounted) setState(() => _document = library.find(_document.id)!);
+  }
+
   Future<void> _savePage() async {
     if (_pageCount == 0) return;
     final page = _page.clamp(1, _pageCount).toInt();
-    await _safely(() => _update((doc) => doc.copyWith(lastPage: page)));
+    await _safely(() => _savePosition(page: page));
   }
 
   Future<void> _ready(
@@ -319,10 +345,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       _pageCount = document.pages.length;
       _page = _document.lastPage.clamp(1, max(1, _pageCount)).toInt();
     });
-    await _safely(
-      () =>
-          _update((doc) => doc.copyWith(lastOpenedAt: DateTime.now().toUtc())),
-    );
+    await _safely(() => _savePosition(openedAt: DateTime.now().toUtc()));
     try {
       final outline = await document.loadOutline();
       if (mounted && version == _reload) setState(() => _outline = outline);
@@ -1042,7 +1065,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                           ? _empty('noNotes')
                           : ListView(
                               children: [
-                                for (final note in _document.notes)
+                                for (final note in notesByPage(_document.notes))
                                   ListTile(
                                     isThreeLine: true,
                                     leading: Icon(

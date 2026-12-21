@@ -49,6 +49,43 @@ void main() {
       skip: !ExclusivePdfSave.supported,
     );
   }
+  // The macOS sandbox lets the app write the chosen file but not its folder.
+  Future<Directory> sandboxDenied(Directory _) async =>
+      throw const FileSystemException(
+        'Creation failed',
+        '',
+        OSError('Operation not permitted', 1),
+      );
+  test('saves to the chosen name when its folder is off limits', () async {
+    final dir = await Directory.systemTemp.createTemp('paper-save-sandbox-');
+    try {
+      final library = await Directory('${dir.path}/library').create();
+      final original = File('${dir.path}/original.pdf');
+      await original.writeAsString('untouched original');
+      Future<void> save(String path) => ExclusivePdfSave.save(
+        path: path,
+        bytes: Uint8List.fromList([1, 2, 3]),
+        libraryRoot: library,
+        createStaging: sandboxDenied,
+      );
+      await save('${dir.path}/copy.pdf');
+      expect(await File('${dir.path}/copy.pdf').readAsBytes(), [1, 2, 3]);
+      await expectLater(
+        save(original.path),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await original.readAsString(), 'untouched original');
+      final dangling = Link('${dir.path}/dangling.pdf');
+      await dangling.create('${dir.path}/missing.pdf');
+      await expectLater(
+        save(dangling.path),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await File('${dir.path}/missing.pdf').exists(), isFalse);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  }, skip: !ExclusivePdfSave.supported);
   test('failed staging never publishes incomplete target', () async {
     final dir = await Directory.systemTemp.createTemp('paper-save-failure-');
     try {

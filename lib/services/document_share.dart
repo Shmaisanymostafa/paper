@@ -21,6 +21,36 @@ class DocumentShare {
   final Future<Directory> Function() _temporaryDirectory;
   bool _busy = false;
 
+  static const _prefix = 'cave-paper-share-';
+
+  /// Long enough for a slow recipient to finish reading a shared file.
+  static const staleAfter = Duration(hours: 24);
+
+  /// Best effort: deletes only this app's own share folders, never fails a
+  /// share or startup, and leaves recent copies for recipients still reading.
+  Future<void> removeStaleCopies({DateTime? now}) async {
+    final cutoff = (now ?? DateTime.now()).subtract(staleAfter);
+    try {
+      final cache = await _temporaryDirectory();
+      if (!await cache.exists()) return;
+      await for (final entry in cache.list(followLinks: false)) {
+        if (entry is! Directory ||
+            !p.basename(entry.path).startsWith(_prefix)) {
+          continue;
+        }
+        try {
+          if ((await entry.stat()).modified.isBefore(cutoff)) {
+            await entry.delete(recursive: true);
+          }
+        } on FileSystemException {
+          continue;
+        }
+      }
+    } catch (_) {
+      // The cache may be unavailable; the next start or share tries again.
+    }
+  }
+
   static bool get supported =>
       Platform.isAndroid ||
       Platform.isIOS ||
@@ -37,6 +67,7 @@ class DocumentShare {
     if (_busy) return;
     _busy = true;
     try {
+      await removeStaleCopies();
       // Verify the imported copy still exists and belongs to this fingerprint.
       await repository.verifyDocument(document);
       if (isActive != null && !isActive()) return;
@@ -45,7 +76,7 @@ class DocumentShare {
       final cache = await _temporaryDirectory();
       // Native providers may return an app-specific path that does not exist yet.
       await cache.create(recursive: true);
-      final directory = await cache.createTemp('cave-paper-share-');
+      final directory = await cache.createTemp(_prefix);
       // Path-backed files ignore name overrides on some native platforms.
       // Copy by streaming into a unique cache folder, never into the library.
       final copy = await file.copy(p.join(directory.path, '$title.pdf'));
