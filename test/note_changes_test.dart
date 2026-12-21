@@ -6,6 +6,13 @@ import 'package:cave_paper/domain/note_changes.dart';
 import 'package:cave_paper/data/library_repository.dart';
 
 void main() {
+  test('notes display by page and keep the order added within a page', () {
+    PaperNote note(String id, int page) =>
+        PaperNote(id: id, page: page, text: id, createdAt: DateTime.utc(2026));
+    final notes = [note('a', 9), note('b', 2), note('c', 9), note('d', 1)];
+    expect(notesByPage(notes).map((n) => n.id), ['d', 'b', 'a', 'c']);
+    expect(notes.map((n) => n.id), ['a', 'b', 'c', 'd']);
+  });
   test(
     'edit/delete/undo preserves geometry, unrelated notes and PDF bytes',
     () async {

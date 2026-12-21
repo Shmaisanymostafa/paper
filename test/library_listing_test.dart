@@ -54,6 +54,27 @@ void main() {
     );
     expect(docs.map((d) => d.toJson()).toList(), before);
   });
+  test('title search ignores Arabic letter variants and marks', () {
+    for (final (title, query) in [
+      ('تقرير أحمد.pdf', 'احمد'),
+      ('تقرير احمد.pdf', 'أحمد'),
+      ('مُحَمَّد.pdf', 'محمد'),
+      ('مكتبة.pdf', 'مكتبه'),
+      ('مستشفى.pdf', 'مستشفي'),
+      ('مســتند.pdf', 'مستند'),
+    ]) {
+      final doc = PaperDocument(
+        id: 'a' * 64,
+        title: title,
+        byteLength: 8,
+        importedAt: DateTime.utc(2026),
+      );
+      expect(libraryListing([doc], query: query, sort: LibrarySort.recent), [
+        doc,
+      ], reason: '$query in $title');
+    }
+    expect(searchForm('كتاب'), isNot(searchForm('كتب')));
+  });
   for (final language in ['en', 'ar']) {
     testWidgets('$language short keyboard and large text remain scrollable', (
       tester,

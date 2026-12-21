@@ -138,6 +138,16 @@ class PaperNote {
   );
 }
 
+/// Reading order for display; notes on one page keep the order they were added.
+List<PaperNote> notesByPage(Iterable<PaperNote> notes) {
+  final indexed = notes.indexed.toList()
+    ..sort((a, b) {
+      final order = a.$2.page.compareTo(b.$2.page);
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, note) in indexed) note];
+}
+
 class PaperDocument {
   PaperDocument({
     required this.id,
