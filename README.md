@@ -7,8 +7,8 @@ Windows and Linux. The first version keeps original PDFs unchanged and stores
 reading state and annotations locally. It has no Cave Accounts dependency,
 backend, advertising, analytics, remote font loading or app update service.
 
-> **Status: development source, not a qualified beta.** Mac validation now passes
-> static analysis and 72 automated tests (4 skipped, local PDFium configured). macOS PDFium sample and reader-toolbar integration pass. Native runners and locked dependencies
+> **Status: development source, not a qualified beta.** Every pull request runs
+> static analysis, the automated tests and a build for each platform. Native runners and locked dependencies
 > are included. Source is published at [Shmaisanymostafa/paper](https://github.com/Shmaisanymostafa/paper).
 > Native installation and device acceptance remain pending. See [validation status](docs/VALIDATION.md).
 
@@ -121,7 +121,8 @@ grant trademark rights. Forks may rename the app.
 ## Repository status
 
 Source is published at https://github.com/Shmaisanymostafa/paper.
-No qualified beta binaries are published. No CI, cloud project, hosting,
+No qualified beta binaries are published. GitHub Actions runs checks and test
+builds only; it signs, uploads and releases nothing. No cloud project, hosting,
 payment or deployment has been enabled.
 
 ## Explicit sharing

@@ -16,9 +16,34 @@
 - [ ] Choose app icon, public display name and store identifier before distribution.
 - [ ] Produce packages, SHA256 manifests, source commit and explicit known limits.
 
-No CI is enabled. Build/run locally first; free public CI can be proposed later,
-but should not silently enable workflows contrary to the user's CI preference.
+The owner approved GitHub Actions on 2026-12-21. `.github/workflows/checks.yml`
+runs the checks and builds every platform for each pull request and for main. It
+has read-only access and does not sign, upload or release anything.
 No binary release, deployment or store publication is authorized by this task.
+
+## Android signing
+
+Release builds are signed only when `android/key.properties` exists. Without it
+the build is unsigned, so it cannot be installed or distributed by mistake.
+Create the key once and keep it and its passwords backed up outside this
+repository; losing them can prevent updates to an installed app.
+
+```bash
+keytool -genkey -v -keystore ~/cave-paper.jks -keyalg RSA -keysize 4096 \
+  -validity 10000 -alias cave-paper
+```
+
+Then create `android/key.properties`, which Git ignores:
+
+```properties
+storeFile=/absolute/path/to/cave-paper.jks
+storePassword=...
+keyAlias=cave-paper
+keyPassword=...
+```
+
+To run a release build on your own device without the key, use
+`flutter run --profile` instead.
 
 ## Public source handoff
 

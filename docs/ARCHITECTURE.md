@@ -34,6 +34,11 @@ reader instead of falling back and overwriting newer data. A damaged generation
 can fall back to an older valid one with a visible warning; this can lose the
 last mutation, so users should back up the data directory.
 
+The last page and last-opened time are kept in `positions.json`, replaced
+atomically on each change, so turning pages does not use up the three recovery
+generations. Its values override those in the snapshot. A missing or damaged
+file falls back to the snapshot's position and never blocks the library.
+
 Filesystem renames and flushes improve crash tolerance but are not proof of
 power-loss durability on every filesystem. OS locks are advisory, not a defense
 against another app running as the same user. Network/shared-folder library
@@ -71,6 +76,12 @@ document-editing adapter and genuine round-trip tests. Do not implement those by
 painting a Flutter overlay and calling the PDF saved. OCR, signed-PDF handling,
 content redaction, operating-system file associations and printing are separate
 milestones. No account/backend is needed to add them.
+
+## Several PDFs from the system
+
+A PDF opened from the system appears above any open reader; going back returns
+to the earlier one. A reader reloads its notes and bookmarks when the one above
+closes, because both can show the same document.
 
 ## Page-copy editing foundation
 

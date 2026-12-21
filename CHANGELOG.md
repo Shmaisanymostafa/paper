@@ -23,3 +23,15 @@
   uniform-size, unprotected PDFs up to 64 MiB; sidecar notes excluded. Eight safety
   tests and macOS sample print-preview/cancel acceptance pass. Windows/Linux
   printing and all installer publication remain blocked pending native review.
+
+## Unreleased — 2026-12-21
+- A PDF opened from the system now appears at once, even while another is open.
+- Save selected pages works when only the chosen file is writable, as in the
+  macOS sandbox. It still never replaces an existing file.
+- Old shared PDF copies are deleted from the cache after 24 hours.
+- Android opts out of cloud backup, and release builds never use the debug key.
+- A first start follows the device language (English or Arabic).
+- Library search ignores Arabic letter variants, vowel marks and tatweel.
+- Notes are listed by page.
+- The reading position is saved apart from the recovery snapshots.
+- GitHub Actions checks every pull request and builds all five platforms.
