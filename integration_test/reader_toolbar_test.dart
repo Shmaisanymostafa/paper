@@ -92,7 +92,9 @@ void main() {
         );
         await tester.tap(
           find.byWidgetPredicate(
-            (w) => w is IconButton && w.tooltip == 'Search this PDF',
+            (w) =>
+                w is IconButton &&
+                (w.tooltip?.startsWith('Search this PDF') ?? false),
           ),
         );
         await tester.pumpAndSettle();
