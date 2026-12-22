@@ -1,5 +1,5 @@
 {
-  "lockSha256": "402358254d6f1acde45c373c4cc4173dcf354be7d292896059d411e8f117995b",
+  "lockSha256": "50a811ca3f46237bb898d918ac69e2d3ab5e8d89a4199a918cb5d8bf469bb261",
   "packages": [
     {
       "package": "archive",
@@ -152,6 +152,11 @@
       "licenseSha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20"
     },
     {
+      "package": "flutter_plugin_android_lifecycle",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+    },
+    {
       "package": "flutter_test",
       "licenseFile": "../../LICENSE",
       "licenseSha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20"
@@ -190,6 +195,46 @@
       "package": "image",
       "licenseFile": "LICENSE",
       "licenseSha256": "f3c17da84e0780e1c334325c73098257c32221d62498ed55ef3c1361904925aa"
+    },
+    {
+      "package": "image_picker",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "8e22fae63e4e8ac897f0cb3018ed94ed730b3e5da5d42c6856a26ba524f0fd88"
+    },
+    {
+      "package": "image_picker_android",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "8e22fae63e4e8ac897f0cb3018ed94ed730b3e5da5d42c6856a26ba524f0fd88"
+    },
+    {
+      "package": "image_picker_for_web",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+    },
+    {
+      "package": "image_picker_ios",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "8e22fae63e4e8ac897f0cb3018ed94ed730b3e5da5d42c6856a26ba524f0fd88"
+    },
+    {
+      "package": "image_picker_linux",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9"
+    },
+    {
+      "package": "image_picker_macos",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+    },
+    {
+      "package": "image_picker_platform_interface",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+    },
+    {
+      "package": "image_picker_windows",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9"
     },
     {
       "package": "integration_test",
@@ -235,6 +280,11 @@
       "package": "lints",
       "licenseFile": "LICENSE",
       "licenseSha256": "421fe78c3b5df297f8b4ab2c74f2450a274ee6d245a113091f6b9f90570af193"
+    },
+    {
+      "package": "listen",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
     },
     {
       "package": "logging",
@@ -327,6 +377,16 @@
       "licenseSha256": "cc4d4de0920b0d3912203b5d9aa76728ac4a11087f55da9ea00576db7d1e34e2"
     },
     {
+      "package": "pdf_cos",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "package": "pdf_document",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
       "package": "pdf_widget_wrapper",
       "licenseFile": "LICENSE",
       "licenseSha256": "cc4d4de0920b0d3912203b5d9aa76728ac4a11087f55da9ea00576db7d1e34e2"
@@ -414,7 +474,7 @@
     {
       "package": "sky_engine",
       "licenseFile": "LICENSE",
-      "licenseSha256": "3c0040023a5789bf56d6bf41fd44f08b21758523d41f128fb7dd6beb398d1191"
+      "licenseSha256": "0d5050142d6b4605704d8844fcd5656ac23e718cf8f7d1e41149950da5edb4ef"
     },
     {
       "package": "source_span",

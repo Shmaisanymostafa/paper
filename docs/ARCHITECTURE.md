@@ -34,6 +34,11 @@ reader instead of falling back and overwriting newer data. A damaged generation
 can fall back to an older valid one with a visible warning; this can lose the
 last mutation, so users should back up the data directory.
 
+The last page and last-opened time are kept in `positions.json`, replaced
+atomically on each change, so turning pages does not use up the three recovery
+generations. Its values override those in the snapshot. A missing or damaged
+file falls back to the snapshot's position and never blocks the library.
+
 Filesystem renames and flushes improve crash tolerance but are not proof of
 power-loss durability on every filesystem. OS locks are advisory, not a defense
 against another app running as the same user. Network/shared-folder library
@@ -54,32 +59,84 @@ rotation-aware conversion. Export is JSON containing the exact PDF fingerprint,
 bookmarks and annotations. Import rejects different PDFs, bad geometry,
 out-of-range pages, oversized payloads and conflicting IDs, and merges identical
 retries without duplicates. No annotation is embedded, flattened or written into
-the source PDF. Highlights do not hide or redact underlying text.
+the source PDF.
+
+`PdfAnnotationWriter` writes them into a separate PDF as standard Highlight, Ink
+and Text annotations through PDFium. It saves incrementally, so the original
+bytes come first unchanged and the rest of the document is kept. It refuses
+encrypted files and files over 64 MiB, and reopens the result. The copy goes into
+the library or, on macOS/Linux, to a new file. Bookmarks are not included. Highlights do not hide or redact underlying text.
+
+On macOS/Linux, annotation JSON and page-copy PDFs use the same exclusive
+publisher: it resolves the destination parent, rejects library paths, fully
+writes a private staged file, then uses POSIX `link()` to publish a new name
+without replacing files, symlinks or hardlinks. The destination is never opened
+for writing. Where the macOS sandbox refuses a staging folder beside the
+chosen file, the new name is created exclusively and written directly: still
+never a replacement, but not atomic. Windows/mobile annotation export uses an explicit clipboard dialog
+until no-replace native publication is qualified there. Private staging and
+ancestor directories are not a boundary against a hostile same-user process;
+full power-loss durability is not claimed.
+
+Sharing bounds and verifies the completed staged PDF against its fingerprint
+before OS handoff. Preparation failures remove that operation's staging directory;
+already handed-off files remain for OS consumers.
 
 ## Responsive UI
 
 Desktop has a library rail and a reader tool panel. Narrow screens use a drawer
 and bottom-sheet tools. Material localization and app strings follow English or
 Arabic; PDFs retain their own layout and text direction. System/light/dark UI
-does not invert or change document colors. IBM Plex is locally bundled. PDF font
+does not invert or change document colors; **Dark pages** is a separate display
+choice that recolors rendering only. Two-page view shows page 1 alone as a cover. IBM Plex is locally bundled. PDF font
 substitution may differ from the authoring app and requires document testing.
 
 ## Extension points
 
-Form writing, standard embedded annotations and Save a Copy require a separate
-document-editing adapter and genuine round-trip tests. Do not implement those by
-painting a Flutter overlay and calling the PDF saved. OCR, signed-PDF handling,
-content redaction, operating-system file associations and printing are separate
-milestones. No account/backend is needed to add them.
+Certificate-based digital signatures remain a separate milestone. Do not
+implement them by painting a Flutter overlay and calling the PDF signed. Native
+file-opening adapters and limited system printing exist in source and require
+platform acceptance. No account/backend is needed for these capabilities.
+
+## Editing, tools and scanning
+
+`DocumentTools` is the only way in for the UI. It checks the source against its
+fingerprint, refuses protected files and files over 64 MiB, runs the work in
+isolates, has PDFium open the result, and only then adds it to the library as a
+new document. The source file and its library entry are never written.
+
+- `lib/domain/page_marks.dart` describes what a person adds, in points from the
+  top-left of the page as shown. `PageDrawing` maps this to rotated and cropped
+  pages.
+- `pdf_editing.dart` and `pdf_protect.dart` write PDF bytes with `pdf_document`
+  and `pdf_cos` (pure Dart). `TextShaper` shapes Arabic and orders mixed text,
+  because PDF needs final glyphs. Only the glyphs used are embedded.
+- **Blackouts** remove the content, rewrite the whole file so no older revision
+  remains, and are then checked with PDFium: if any character is still under a
+  box, the page is replaced by a picture. A blackout is never just a black box.
+- **Text recognition** (`lib/services/ocr`) runs Tesseract's LSTM models in pure
+  Dart. `assets/ocr` holds them without their word lists; rebuild them with
+  `tool/build_ocr_models.py`. Recognized words are written as invisible text
+  over the page picture.
+- **Scans** (`page_scan.dart`): corner detection needs a bright sheet with sharp
+  edges and otherwise keeps the whole picture for the person to adjust.
+- **Saved signatures** are in `signatures.json` in the data directory (12 at
+  most). A damaged file is set aside and never blocks the library.
+
+## Several PDFs from the system
+
+A PDF opened from the system appears above any open reader; going back returns
+to the earlier one. A reader reloads its notes and bookmarks when the one above
+closes, because both can show the same document.
 
 ## Page-copy editing foundation
 
-`PageCopy` is a non-UI foundation for selecting/reordering/duplicating pages into
+`PageCopy` selects/reorders/duplicates pages into
 new PDF bytes using the existing pinned pdfrx/PDFium dependency. It never writes
-the source or library index. A future Save As workflow must ask for a distinct
-output destination and disclose that document-level forms, signatures, outlines
-and app-local sidecar annotations are not preserved by this operation. This is
-not text editing, form editing, redaction, OCR or signature support.
+the source or library index. The reader's macOS/Linux Save As workflow requires a new
+output destination and discloses that document-level forms, signatures, outlines
+and app-local sidecar annotations are not preserved by this operation. Text, form
+and signature editing are separate, as described above.
 
 Requests are snapshotted and bounded to 1,000 output pages. Inputs and encoded
 outputs are limited to 64 MiB; encoding itself can transiently allocate more,

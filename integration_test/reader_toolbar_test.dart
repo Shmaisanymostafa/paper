@@ -7,6 +7,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:cave_paper/data/library_repository.dart';
 import 'package:cave_paper/data/offline_policy.dart';
+import 'package:cave_paper/domain/page_display.dart';
 import 'package:cave_paper/ui/reader_screen.dart';
 import 'package:cave_paper/ui/strings.dart';
 
@@ -65,6 +66,9 @@ void main() {
           final s = PaperStrings(language);
           await tester.tap(find.byType(PopupMenuButton<String>));
           await tester.pumpAndSettle();
+          // On a phone the menu is longer than the screen.
+          await tester.ensureVisible(find.text(s['toolbarCustomize']));
+          await tester.pumpAndSettle();
           await tester.tap(find.text(s['toolbarCustomize']));
           await tester.pumpAndSettle();
         }
@@ -83,21 +87,94 @@ void main() {
         );
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
-        expect((await repo.load()).settings.pinnedTools, 1);
-        expect(
-          find.byWidgetPredicate(
-            (w) => w is IconButton && w.tooltip == 'Add a page note',
-          ),
-          findsOneWidget,
+        final pinnedNote = find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == 'Add a page note',
         );
+        await waitFor(() => pinnedNote.evaluate().isNotEmpty);
+        expect(pinnedNote, findsOneWidget);
+        expect((await repo.load()).settings.pinnedTools, 1);
         await tester.tap(
           find.byWidgetPredicate(
-            (w) => w is IconButton && w.tooltip == 'Search this PDF',
+            (w) =>
+                w is IconButton &&
+                (w.tooltip?.startsWith('Search this PDF') ?? false),
           ),
         );
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'Cave Paper');
         await waitFor(() => find.byType(ListTile).evaluate().isNotEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Page display…'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Two pages, left to right'));
+        await tester.tap(find.text('Dark pages'));
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        await waitFor(
+          () =>
+              tester
+                  .widget<PdfViewer>(find.byType(PdfViewer))
+                  .params
+                  .darkMode !=
+              null,
+        );
+        final viewer = tester.widget<PdfViewer>(find.byType(PdfViewer));
+        expect(viewer.params.layoutStrategy, const FacingPagesLayout());
+        expect(viewer.params.darkMode, isNotNull);
+        await tester.tap(
+          find.byWidgetPredicate(
+            (w) => w is IconButton && w.tooltip == 'Next page',
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        final controller = viewer.controller!;
+        for (final page in [2, 3]) {
+          expect(
+            controller.visibleRect.inflate(1).left,
+            lessThanOrEqualTo(controller.layout.pageLayouts[page - 1].left),
+          );
+          expect(
+            controller.visibleRect.inflate(1).right,
+            greaterThanOrEqualTo(controller.layout.pageLayouts[page - 1].right),
+          );
+        }
+        final display = (await repo.load()).settings;
+        expect(display.pageSpread, PageSpread.facing);
+        expect(display.darkPages, isTrue);
+        expect(tester.takeException(), isNull);
+        Future<void> choose(String label) async {
+          await tester.tap(find.byType(PopupMenuButton<String>));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label).last);
+          await tester.pumpAndSettle();
+        }
+
+        await choose('Add a page note');
+        await tester.enterText(find.byType(TextField).last, 'Keep this');
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 100; i++) {
+          if ((await repo.load()).documents.single.notes.isNotEmpty) break;
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect((await repo.load()).documents.single.notes, hasLength(1));
+        await choose('Save copy with highlights');
+        await tester.tap(find.text('Add to library'));
+        await tester.pump();
+        for (var i = 0; i < 100; i++) {
+          if ((await repo.load()).documents.length == 2) break;
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final copy = (await repo.load()).documents.singleWhere(
+          (d) => d.id != document.id,
+        );
+        expect(copy.title, contains('highlighted'));
+        expect(copy.pageCount, 3);
+        expect(await repo.documentFile(document.id).readAsBytes(), bytes);
         expect(tester.takeException(), isNull);
         await open('ar', const Size(390, 844));
         expect(

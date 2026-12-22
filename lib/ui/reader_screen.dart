@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Cave. See AUTHORS.md.
+// SPDX-License-Identifier: MIT
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,34 +9,48 @@ import 'dart:math';
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../data/library_repository.dart';
 import '../domain/library.dart';
 import '../domain/note_changes.dart';
+import '../domain/page_display.dart';
+import '../services/exclusive_pdf_save.dart';
 import '../services/document_share.dart';
+import '../services/pdf_annotation_reader.dart';
+import '../services/pdf_annotation_writer.dart';
 import '../services/document_print.dart';
+import '../services/exclusive_file_save.dart';
 import '../services/page_copy.dart';
 import 'strings.dart';
 import 'page_navigation.dart';
 import 'page_copy_dialog.dart';
+import 'document_tools_sheet.dart';
+import 'mark_editor_screen.dart';
+import 'page_editor_screen.dart';
+import '../domain/page_edit.dart';
+import 'page_display_dialog.dart';
 import 'reader_focus_frame.dart';
 import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
 import 'selection_actions.dart';
 import 'page_thumbnails.dart';
+import 'ink_drawing.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({
     required this.repository,
     required this.document,
     required this.strings,
+    this.readerClosed,
     super.key,
   });
   final LibraryRepository repository;
   final PaperDocument document;
   final PaperStrings strings;
+
+  /// Fires when another reader closes; it may have changed this document.
+  final Listenable? readerClosed;
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
@@ -43,7 +60,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   final _controller = PdfViewerController();
   final _documentShare = DocumentShare();
   bool _sharing = false, _printing = false, _copyingPages = false;
+  bool _savingHighlights = false;
   int _pinnedTools = 0;
+  PageDisplay _display = (spread: PageSpread.single, darkPages: false);
   bool _pinsReady = false, _customizing = false, _focusMode = false;
   bool _encrypted = true, _allowsPrinting = false, _uniformPages = false;
   double _printWidth = 0, _printHeight = 0;
@@ -63,6 +82,15 @@ class _ReaderScreenState extends State<ReaderScreen>
   int _page = 1, _pageCount = 0, _reload = 0, _tab = 0, _selectionVersion = 0;
   bool _panelVisible = true, _saving = false, _closing = false;
   bool _panelChangedLocally = false;
+  bool _drawing = false;
+  int _penColor = defaultPenColor, _highlightColor = defaultHighlightColor;
+  // Page -> the drawing note strokes on that page are added to while drawing.
+  final _drawSession = <int, String>{};
+  // Note ids, one entry per stroke, newest last: what Undo takes back.
+  final _strokeHistory = <String>[];
+  List<EmbeddedAnnotation>? _embedded;
+  bool _loadingEmbedded = false;
+  int _embeddedFor = -1;
   PaperStrings get s => widget.strings;
 
   @override
@@ -71,6 +99,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _document = widget.document;
     _page = _document.lastPage;
     WidgetsBinding.instance.addObserver(this);
+    widget.readerClosed?.addListener(_reloadDocument);
     unawaited(_loadPins());
   }
 
@@ -79,11 +108,20 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (mounted) {
       setState(() {
         _pinnedTools = state.settings.pinnedTools;
+        _penColor = state.settings.penColor;
+        _highlightColor = state.settings.highlightColor;
+        _display = (
+          spread: state.settings.pageSpread,
+          darkPages: state.settings.darkPages,
+        );
         if (!_panelChangedLocally) {
           _panelVisible = state.settings.readerPanelVisible;
         }
         _pinsReady = true;
       });
+      if (_pageCount > 0 && _display.spread != PageSpread.single) {
+        _fitAfterLayout(_page);
+      }
     }
   });
 
@@ -179,8 +217,22 @@ class _ReaderScreenState extends State<ReaderScreen>
     switch (value) {
       case 'focus':
         setState(() => _focusMode = true);
+      case 'mark':
+        unawaited(_markPages());
+      case 'pdfTools':
+        unawaited(_openTools());
+      case 'editPages':
+        unawaited(_editPages());
       case 'copyPages':
         unawaited(_copyPages());
+      case 'saveHighlights':
+        unawaited(_saveWithHighlights());
+      case 'draw':
+        _setDrawing(true);
+      case 'highlightColor':
+        unawaited(_chooseHighlightColor());
+      case 'display':
+        unawaited(_changeDisplay());
       case 'customize':
         unawaited(_customizeToolbar());
       case 'note':
@@ -229,6 +281,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.readerClosed?.removeListener(_reloadDocument);
     _pageTimer?.cancel();
     _searcher?.removeListener(_refreshSearch);
     _searcher?.dispose();
@@ -246,6 +299,17 @@ class _ReaderScreenState extends State<ReaderScreen>
       unawaited(_savePage());
     }
   }
+
+  void _reloadDocument() => unawaited(
+    _safely(() async {
+      final state = await widget.repository.load();
+      final document = state.find(_document.id);
+      if (document == null || !mounted) return;
+      setState(() => _document = document);
+      _panelChanges.value++;
+      if (_controller.isReady) _controller.invalidate();
+    }),
+  );
 
   void _refreshSearch() {
     if (mounted) {
@@ -289,21 +353,30 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _savePosition({int? page, DateTime? openedAt}) async {
+    final library = await widget.repository.savePosition(
+      _document.id,
+      page: page,
+      openedAt: openedAt,
+    );
+    if (mounted) setState(() => _document = library.find(_document.id)!);
+  }
+
   Future<void> _savePage() async {
     if (_pageCount == 0) return;
     final page = _page.clamp(1, _pageCount).toInt();
-    await _safely(() => _update((doc) => doc.copyWith(lastPage: page)));
+    await _safely(() => _savePosition(page: page));
   }
 
   Future<void> _ready(
     PdfDocument document,
     PdfViewerController controller,
   ) async {
+    if (!mounted) return;
     final version = _reload;
     _searcher?.removeListener(_refreshSearch);
     _searcher?.dispose();
     _searcher = PdfTextSearchSession(controller)..addListener(_refreshSearch);
-    if (!mounted) return;
     setState(() {
       _printWidth = document.pages.isEmpty ? 0 : document.pages.first.width;
       _printHeight = document.pages.isEmpty ? 0 : document.pages.first.height;
@@ -319,10 +392,13 @@ class _ReaderScreenState extends State<ReaderScreen>
       _pageCount = document.pages.length;
       _page = _document.lastPage.clamp(1, max(1, _pageCount)).toInt();
     });
-    await _safely(
-      () =>
-          _update((doc) => doc.copyWith(lastOpenedAt: DateTime.now().toUtc())),
-    );
+    if (_display.spread != PageSpread.single) _fitAfterLayout(_page);
+    await _safely(() => _savePosition(openedAt: DateTime.now().toUtc()));
+    final pages = document.pages.length;
+    // The count never changes for a fingerprint, so one snapshot stores it.
+    if (_document.pageCount != pages && pages >= 1 && pages <= 100000) {
+      await _safely(() => _update((doc) => doc.copyWith(pageCount: pages)));
+    }
     try {
       final outline = await document.loadOutline();
       if (mounted && version == _reload) setState(() => _outline = outline);
@@ -408,7 +484,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         title: '${s['readerEditNote']} · ${s['page']} ${note.page}',
         strings: s,
         initialText: note.text,
-        allowEmpty: note.boxes.isNotEmpty,
+        allowEmpty: note.boxes.isNotEmpty || note.isDrawing,
       ),
     );
     if (text == null || !mounted || text == note.text) return;
@@ -484,6 +560,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                   ? range.text.substring(0, 10000)
                   : range.text,
               boxes: boxes,
+              color: _highlightColor,
               createdAt: DateTime.now().toUtc(),
             ),
           );
@@ -540,10 +617,14 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   void _paintNotes(Canvas canvas, Rect pageRect, PdfPage page) {
-    final paint = Paint()..color = const Color(0x66FFC940);
     for (final note in _document.notes.where(
       (n) => n.page == page.pageNumber,
     )) {
+      if (note.isDrawing) {
+        paintInk(canvas, pageRect, page, note);
+        continue;
+      }
+      final paint = Paint()..color = Color(0x66000000 | note.displayColor);
       for (final b in note.boxes) {
         final rect = PdfRect(
           b.left,
@@ -677,8 +758,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       ),
     );
     field.dispose();
-    if (number != null && _controller.isReady) {
-      await _controller.goToPage(pageNumber: number);
+    if (number != null && mounted && _controller.isReady) {
+      await _showPage(number);
     }
   }
 
@@ -731,7 +812,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final includeNotes = await showDialog<bool>(
+      final canEmbed = !_encrypted && _document.notes.isNotEmpty;
+      final choice = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(s['shareDocument']),
@@ -742,17 +824,29 @@ class _ReaderScreenState extends State<ReaderScreen>
               child: Text(s['cancel']),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(context, 'pdf'),
               child: Text(s['pdfOnly']),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'notes'),
               child: Text(s['pdfAndNotes']),
             ),
+            if (canEmbed)
+              FilledButton(
+                onPressed: () => Navigator.pop(context, 'embedded'),
+                child: Text(s['pdfWithHighlights']),
+              ),
           ],
         ),
       );
-      if (includeNotes == null || !mounted) return;
+      if (choice == null || !mounted) return;
+      final embedded = choice == 'embedded'
+          ? await PdfAnnotationWriter().build(
+              repository: widget.repository,
+              document: _document,
+            )
+          : null;
+      if (!mounted) return;
       final box = context.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return;
       // A valid anchor is required by the iPad and macOS native popover.
@@ -761,13 +855,265 @@ class _ReaderScreenState extends State<ReaderScreen>
         repository: widget.repository,
         document: _document,
         origin: origin,
-        includeAnnotations: includeNotes,
+        includeAnnotations: choice == 'notes',
+        pdfBytes: embedded,
         isActive: () => mounted && !_closing,
       );
     } catch (_) {
       _message('shareError');
     } finally {
       if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _editPages() async {
+    if (_pageCount == 0 || _encrypted) return;
+    await _savePage();
+    if (!mounted) return;
+    final saved = await Navigator.of(context).push<PaperDocument>(
+      MaterialPageRoute(
+        builder: (_) => PageEditorScreen(
+          repository: widget.repository,
+          document: _document,
+          strings: s,
+        ),
+      ),
+    );
+    if (saved != null) _message('editSaved');
+  }
+
+  Future<void> _markPages() async {
+    if (_pageCount == 0 || _encrypted) return;
+    await _savePage();
+    if (!mounted) return;
+    final saved = await Navigator.of(context).push<PaperDocument>(
+      MaterialPageRoute(
+        builder: (_) => MarkEditorScreen(
+          repository: widget.repository,
+          document: _document,
+          strings: s,
+          initialPage: _page,
+        ),
+      ),
+    );
+    if (saved != null) _message('editSaved');
+  }
+
+  Future<void> _openTools() async {
+    if (_pageCount == 0 || _encrypted) return;
+    final result = await showDocumentTools(
+      context,
+      repository: widget.repository,
+      document: _document,
+      strings: s,
+    );
+    if (result == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.message)));
+  }
+
+  void _setDrawing(bool on) {
+    if (on && (_pageCount == 0 || _drawing)) return;
+    setState(() {
+      _drawing = on;
+      _drawSession.clear();
+      if (!on) _strokeHistory.clear();
+      if (on) _focusMode = false;
+    });
+    if (on) _message('drawHint');
+  }
+
+  void _setPenColor(int color) {
+    setState(() {
+      _penColor = color;
+      // New strokes in another colour belong to a new drawing.
+      _drawSession.clear();
+    });
+    unawaited(_safely(() => widget.repository.setMarkColors(pen: color)));
+  }
+
+  Future<void> _chooseHighlightColor() async {
+    final color = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s['highlightColor']),
+        content: MarkColorPicker(
+          selected: _highlightColor,
+          onSelected: (c) => Navigator.pop(context, c),
+          strings: s,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s['cancel']),
+          ),
+        ],
+      ),
+    );
+    if (color == null || !mounted) return;
+    setState(() => _highlightColor = color);
+    await _safely(() => widget.repository.setMarkColors(highlight: color));
+  }
+
+  Future<void> _addStroke(int page, List<double> points) async {
+    final InkStroke stroke;
+    try {
+      stroke = InkStroke(points);
+    } on LibraryFormatException {
+      return;
+    }
+    late String id;
+    await _safely(
+      () => _update((doc) {
+        final sessionId = _drawSession[page];
+        final index = sessionId == null
+            ? -1
+            : doc.notes.indexWhere((n) => n.id == sessionId);
+        final notes = [...doc.notes];
+        if (index >= 0 && notes[index].ink.length < 500) {
+          id = sessionId!;
+          notes[index] = notes[index].copyWith(
+            ink: [...notes[index].ink, stroke],
+          );
+        } else {
+          id = _noteId();
+          notes.add(
+            PaperNote(
+              id: id,
+              page: page,
+              text: '',
+              ink: [stroke],
+              color: _penColor,
+              createdAt: DateTime.now().toUtc(),
+            ),
+          );
+        }
+        return doc.copyWith(notes: notes);
+      }),
+    );
+    if (!mounted) return;
+    if (_document.notes.any((n) => n.id == id)) {
+      setState(() {
+        _drawSession[page] = id;
+        _strokeHistory.add(id);
+      });
+    }
+  }
+
+  Future<void> _undoStroke() async {
+    if (_strokeHistory.isEmpty) return;
+    final id = _strokeHistory.removeLast();
+    await _safely(
+      () => _update((doc) {
+        final notes = [...doc.notes];
+        final index = notes.indexWhere((n) => n.id == id);
+        if (index < 0) return doc;
+        final ink = notes[index].ink;
+        if (ink.length > 1) {
+          notes[index] = notes[index].copyWith(
+            ink: ink.sublist(0, ink.length - 1),
+          );
+        } else {
+          notes.removeAt(index);
+        }
+        return doc.copyWith(notes: notes);
+      }),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// Reads the PDF's own annotations once, when the notes list first shows.
+  void _loadEmbedded() {
+    if (_embeddedFor != _reload) {
+      _embedded = null;
+      _embeddedFor = _reload;
+    }
+    if (_embedded != null || _loadingEmbedded || !_controller.isReady) return;
+    _loadingEmbedded = true;
+    final reload = _reload;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      List<EmbeddedAnnotation> found;
+      try {
+        // A fresh copy: once the viewer has drawn a page, PDFium no longer
+        // reports annotation colours. Protected files use the open document.
+        found = await PdfAnnotationReader().readFile(
+          widget.repository.documentFile(_document.id).path,
+          fallback: _controller.document,
+        );
+      } catch (_) {
+        found = const [];
+      }
+      _loadingEmbedded = false;
+      if (!mounted || reload != _reload) return;
+      setState(() => _embedded = found);
+      _panelChanges.value++;
+    });
+  }
+
+  /// Saves a copy with the notes written into the PDF: in the library or, where
+  /// Save As can refuse to replace files, as a new file.
+  Future<void> _saveWithHighlights() async {
+    if (_savingHighlights || _pageCount == 0 || _encrypted) return;
+    if (_document.notes.isEmpty) {
+      _message('highlightsNone');
+      return;
+    }
+    setState(() => _savingHighlights = true);
+    try {
+      final toFile = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(s['saveWithHighlights']),
+          content: SingleChildScrollView(child: Text(s['highlightsDetail'])),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s['cancel']),
+            ),
+            if (ExclusivePdfSave.supported)
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s['saveCopy']),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s['highlightsToLibrary']),
+            ),
+          ],
+        ),
+      );
+      if (toFile == null || !mounted) return;
+      final document = _document;
+      final title = editedTitle(document.title, s['highlightedSuffix']);
+      if (!toFile) {
+        await PdfAnnotationWriter().saveToLibrary(
+          repository: widget.repository,
+          document: document,
+          title: title,
+        );
+        _message('highlightsSaved');
+        return;
+      }
+      final target = await fs.getSaveLocation(
+        suggestedName: '${DocumentShare.safeName(title)}.pdf',
+      );
+      if (target == null || !mounted) return;
+      final bytes = await PdfAnnotationWriter().build(
+        repository: widget.repository,
+        document: document,
+      );
+      if (!mounted) return;
+      await PageCopy.saveNewFile(
+        path: target.path,
+        bytes: bytes,
+        libraryRoot: widget.repository.root,
+      );
+      _message('copyPagesDone');
+    } catch (_) {
+      _message('highlightsError');
+    } finally {
+      if (mounted) setState(() => _savingHighlights = false);
     }
   }
 
@@ -804,13 +1150,76 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _changeDisplay() async {
+    final next = await showDialog<PageDisplay>(
+      context: context,
+      builder: (_) => PageDisplayDialog(initial: _display, strings: s),
+    );
+    if (next == null || !mounted || next == _display) return;
+    final relayout = next.spread != _display.spread;
+    setState(() => _display = next);
+    _panelChanges.value++;
+    if (relayout) _fitAfterLayout(_page);
+    await _safely(
+      () => widget.repository.setPageDisplay(
+        spread: next.spread,
+        darkPages: next.darkPages,
+      ),
+    );
+  }
+
+  /// Moves to [page]. In two-page view the whole pair is shown, because going
+  /// to the page alone would zoom in until its neighbor is off screen.
+  Future<void> _showPage(
+    int page, {
+    bool refit = false,
+    PdfPageAnchor? anchor,
+  }) async {
+    if (!_controller.isReady) return;
+    if (_display.spread == PageSpread.single && !refit) {
+      return _controller.goToPage(pageNumber: page, anchor: anchor);
+    }
+    final layout = _controller.layout;
+    final index = layout.spreadIndexOf(page);
+    final bounds = index < 0
+        ? layout.pageLayouts[page - 1]
+        : layout.spreadBounds[index];
+    // The full width keeps one zoom level for the cover and every pair.
+    await _controller.goToArea(
+      rect: Rect.fromLTWH(
+        0,
+        bounds.top - layout.margin,
+        layout.documentSize.width,
+        bounds.height + 2 * layout.margin,
+      ),
+      anchor: anchor ?? PdfPageAnchor.top,
+    );
+  }
+
+  /// The zoom that suited the previous arrangement does not fit the new one.
+  void _fitAfterLayout(int page) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showPage(page, refit: true));
+      });
+
+  VoidCallback? _turnPage({required bool forward}) {
+    final target = adjacentPage(
+      _page,
+      forward: forward,
+      pageCount: _pageCount,
+      spread: _display.spread,
+    );
+    if (target == null) return null;
+    return () => unawaited(_showPage(target));
+  }
+
   Future<void> _export() => _safely(() async {
     final text = AnnotationBundle(
       documentId: _document.id,
       notes: _document.notes,
       bookmarks: _document.bookmarks,
     ).encode();
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (!ExclusiveFileSave.supported) {
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -845,28 +1254,17 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
     final target = await fs.getSaveLocation(
       suggestedName: '${_document.title}.paper.json',
+      confirmButtonText: s['exportNewFile'],
     );
-    if (target == null) return;
-    // Never allow annotation export to replace any PDF, including an original.
-    if (!target.path.toLowerCase().endsWith('.json')) {
-      throw const LibraryFormatException('Choose a .json file.');
-    }
-    if (p.isWithin(
-      p.absolute(widget.repository.root.path),
-      p.absolute(target.path),
-    )) {
-      throw const LibraryFormatException(
-        'Choose a location outside the app data folder.',
-      );
-    }
-    final file = fs.XFile.fromData(
-      utf8.encode(text),
-      mimeType: 'application/json',
-      name: 'annotations.json',
+    if (target == null || !mounted) return;
+    await ExclusiveFileSave.save(
+      path: target.path,
+      bytes: utf8.encode(text),
+      libraryRoot: widget.repository.root,
+      extension: '.json',
     );
-    await file.saveTo(target.path);
     _message('exportComplete');
-  });
+  }, error: 'exportError');
   Future<void> _importNotes() => _safely(() async {
     final file = await fs.openFile(
       acceptedTypeGroups: const [
@@ -878,11 +1276,12 @@ class _ReaderScreenState extends State<ReaderScreen>
         ),
       ],
     );
-    if (file == null) return;
+    if (file == null || !mounted) return;
     if (await file.length() > 5 * 1024 * 1024) {
       throw const LibraryFormatException('Too large.');
     }
     final bundle = AnnotationBundle.decode(await file.readAsString());
+    if (!mounted || _closing) return;
     final state = await widget.repository.mergeAnnotations(
       _document.id,
       bundle,
@@ -890,7 +1289,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
     if (mounted) setState(() => _document = state.find(_document.id)!);
     if (mounted) _panelChanges.value++;
-    _controller.invalidate();
+    if (mounted && _controller.isReady) _controller.invalidate();
     _message('importComplete');
   }, error: 'annotationsError');
 
@@ -997,8 +1396,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                             ListTile(
                               leading: const Icon(Icons.bookmark),
                               title: Text('${s['page']} $page'),
-                              onTap: () =>
-                                  _controller.goToPage(pageNumber: page),
+                              onTap: () => _showPage(page),
                               trailing: IconButton(
                                 tooltip: s['unbookmark'],
                                 icon: const Icon(Icons.close),
@@ -1037,47 +1435,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                           ],
                         ),
                       ),
-                    Expanded(
-                      child: _document.notes.isEmpty
-                          ? _empty('noNotes')
-                          : ListView(
-                              children: [
-                                for (final note in _document.notes)
-                                  ListTile(
-                                    isThreeLine: true,
-                                    leading: Icon(
-                                      note.boxes.isEmpty
-                                          ? Icons.sticky_note_2_outlined
-                                          : Icons.highlight,
-                                    ),
-                                    title: Text('${s['page']} ${note.page}'),
-                                    subtitle: Text(
-                                      note.text,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onTap: () => _controller.goToPage(
-                                      pageNumber: note.page,
-                                    ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: s['readerEditNote'],
-                                          icon: const Icon(Icons.edit_outlined),
-                                          onPressed: () => _editNote(note),
-                                        ),
-                                        IconButton(
-                                          tooltip: s['delete'],
-                                          icon: const Icon(Icons.close),
-                                          onPressed: () => _removeNote(note),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                    ),
+                    Expanded(child: _notesList()),
                   ],
                 ),
                 if (_pageCount > 0 && _controller.isReady)
@@ -1090,9 +1448,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                       document: _controller.document,
                       pageNumber: page,
                       maximumDpi: 72,
+                      darkMode: _display.darkPages
+                          ? const PdfDarkModeSettings()
+                          : null,
                     ),
-                    onSelected: (page) =>
-                        unawaited(_controller.goToPage(pageNumber: page)),
+                    onSelected: (page) => unawaited(_showPage(page)),
                   )
                 else
                   _empty('opening'),
@@ -1103,6 +1463,105 @@ class _ReaderScreenState extends State<ReaderScreen>
       ),
     ),
   );
+
+  /// The note's colour as a filled circle, with an icon that stays readable
+  /// on it, so dark ink and light yellow both show in every theme.
+  Widget _markIcon(IconData icon, int? color) {
+    if (color == null) return Icon(icon);
+    final fill = Color(0xFF000000 | color);
+    final onFill = ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+    return CircleAvatar(
+      radius: 18,
+      backgroundColor: fill,
+      child: Icon(icon, size: 20, color: onFill),
+    );
+  }
+
+  Widget _notesList() {
+    _loadEmbedded();
+    final embedded = _embedded ?? const <EmbeddedAnnotation>[];
+    if (_document.notes.isEmpty && embedded.isEmpty) {
+      return _empty(_embedded == null ? 'opening' : 'noNotes');
+    }
+    return ListView(
+      children: [
+        for (final note in notesByPage(_document.notes))
+          ListTile(
+            isThreeLine: true,
+            leading: _markIcon(
+              note.isDrawing
+                  ? Icons.draw_outlined
+                  : note.boxes.isEmpty
+                  ? Icons.sticky_note_2_outlined
+                  : Icons.highlight,
+              note.boxes.isEmpty && !note.isDrawing ? null : note.displayColor,
+            ),
+            title: Text('${s['page']} ${note.page}'),
+            subtitle: Text(
+              note.isDrawing && note.text.trim().isEmpty
+                  ? s['drawingLabel']
+                  : note.text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => _showPage(note.page),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: s['readerEditNote'],
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _editNote(note),
+                ),
+                IconButton(
+                  tooltip: s['delete'],
+                  icon: const Icon(Icons.close),
+                  onPressed: () => _removeNote(note),
+                ),
+              ],
+            ),
+          ),
+        if (embedded.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+            child: Text(
+              s['inThisPdf'],
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              s['inThisPdfDetail'],
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          for (final item in embedded)
+            ListTile(
+              key: const Key('embedded-annotation'),
+              leading: _markIcon(switch (item.kind) {
+                EmbeddedKind.highlight => Icons.highlight,
+                EmbeddedKind.underline => Icons.format_underlined,
+                EmbeddedKind.strikeout => Icons.format_strikethrough,
+                EmbeddedKind.squiggly => Icons.gesture,
+                EmbeddedKind.note => Icons.comment_outlined,
+                EmbeddedKind.drawing => Icons.draw_outlined,
+              }, item.color),
+              title: Text('${s['page']} ${item.page}'),
+              subtitle: Text(
+                item.label.trim().isEmpty ? s['drawingLabel'] : item.label,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => _showPage(item.page),
+            ),
+        ],
+      ],
+    );
+  }
+
   Widget _searchPanel() => Column(
     children: [
       Padding(
@@ -1179,10 +1638,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       page: _page,
       pageCount: _pageCount,
       strings: s,
-      onPrevious: ready
-          ? () => _controller.goToPage(pageNumber: _page - 1)
-          : null,
-      onNext: ready ? () => _controller.goToPage(pageNumber: _page + 1) : null,
+      onPrevious: _turnPage(forward: false),
+      onNext: _turnPage(forward: true),
       onChoose: ready ? _goTo : null,
     );
     return PopScope(
@@ -1259,6 +1716,18 @@ class _ReaderScreenState extends State<ReaderScreen>
                             enabled: _toolEnabled(tool),
                             child: _toolLabel(tool.icon, tool.label),
                           ),
+                        PopupMenuItem(
+                          value: 'draw',
+                          enabled: ready,
+                          child: _toolLabel(Icons.draw_outlined, 'draw'),
+                        ),
+                        PopupMenuItem(
+                          value: 'highlightColor',
+                          child: _toolLabel(
+                            Icons.palette_outlined,
+                            'highlightColor',
+                          ),
+                        ),
                         if (Platform.isMacOS || Platform.isLinux)
                           PopupMenuItem(
                             value: 'copyPages',
@@ -1268,7 +1737,48 @@ class _ReaderScreenState extends State<ReaderScreen>
                               'copyPages',
                             ),
                           ),
+                        PopupMenuItem(
+                          value: 'mark',
+                          enabled: ready && !_encrypted,
+                          child: _toolLabel(Icons.edit_outlined, 'markEditor'),
+                        ),
+                        PopupMenuItem(
+                          value: 'pdfTools',
+                          enabled: ready && !_encrypted,
+                          child: _toolLabel(
+                            Icons.home_repair_service_outlined,
+                            'pdfTools',
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'editPages',
+                          enabled: ready && !_encrypted,
+                          child: _toolLabel(
+                            Icons.auto_awesome_motion_outlined,
+                            'editPages',
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'saveHighlights',
+                          enabled:
+                              ready &&
+                              !_encrypted &&
+                              !_savingHighlights &&
+                              _document.notes.isNotEmpty,
+                          child: _toolLabel(
+                            Icons.border_color_outlined,
+                            'saveWithHighlights',
+                          ),
+                        ),
                         const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: 'display',
+                          enabled: _pinsReady,
+                          child: _toolLabel(
+                            Icons.auto_stories_outlined,
+                            'pageDisplay',
+                          ),
+                        ),
                         PopupMenuItem(
                           value: 'focus',
                           child: _toolLabel(
@@ -1309,10 +1819,32 @@ class _ReaderScreenState extends State<ReaderScreen>
                         widget.repository.documentFile(_document.id).path,
                         key: ValueKey('${_document.id}-$_reload'),
                         controller: _controller,
-                        initialPageNumber: _document.lastPage,
+                        initialPageNumber: _page,
                         passwordProvider: _password,
                         params: PdfViewerParams(
                           onViewerReady: _ready,
+                          // While drawing, one finger draws; two still zoom.
+                          panEnabled: !_drawing,
+                          pageOverlaysBuilder: _drawing
+                              ? (context, pageRect, page) => [
+                                  InkPageOverlay(
+                                    page: page,
+                                    color: _penColor,
+                                    onStroke: (points) => unawaited(
+                                      _addStroke(page.pageNumber, points),
+                                    ),
+                                  ),
+                                ]
+                              : null,
+                          layoutStrategy: switch (_display.spread) {
+                            PageSpread.single => const SequentialPagesLayout(),
+                            PageSpread.facing => const FacingPagesLayout(),
+                            PageSpread.facingRightToLeft =>
+                              const FacingPagesLayout(rightToLeft: true),
+                          },
+                          darkMode: _display.darkPages
+                              ? const PdfDarkModeSettings()
+                              : null,
                           customizeContextMenuItems: (params, items) =>
                               appendSelectionActions(
                                 items,
@@ -1339,8 +1871,10 @@ class _ReaderScreenState extends State<ReaderScreen>
                               .surfaceContainerHighest,
                           linkHandlerParams: PdfLinkHandlerParams(
                             onLinkTap: (link) => unawaited(_link(link)),
+                            customPainter: paintRealLinks,
                           ),
                           textSelectionParams: PdfTextSelectionParams(
+                            enabled: !_drawing,
                             onTextSelectionChange: (selection) async {
                               final version = ++_selectionVersion;
                               final ranges = await selection
@@ -1396,60 +1930,70 @@ class _ReaderScreenState extends State<ReaderScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!wide) navigation,
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: wide
-                                  ? s[_panelVisible
-                                        ? 'readerHidePanel'
-                                        : 'readerShowPanel']
-                                  : s['notes'],
-                              onPressed: ready
-                                  ? () {
-                                      if (wide) {
-                                        _setPanelVisible(!_panelVisible);
-                                      } else {
-                                        _openPanel(3);
+                        if (_drawing)
+                          DrawToolbar(
+                            color: _penColor,
+                            onColor: _setPenColor,
+                            canUndo: _strokeHistory.isNotEmpty && !_saving,
+                            onUndo: () => unawaited(_undoStroke()),
+                            onDone: () => _setDrawing(false),
+                            strings: s,
+                          )
+                        else
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: wide
+                                    ? s[_panelVisible
+                                          ? 'readerHidePanel'
+                                          : 'readerShowPanel']
+                                    : s['notes'],
+                                onPressed: ready
+                                    ? () {
+                                        if (wide) {
+                                          _setPanelVisible(!_panelVisible);
+                                        } else {
+                                          _openPanel(3);
+                                        }
                                       }
-                                    }
-                                  : null,
-                              icon: const Icon(Icons.view_sidebar_outlined),
-                            ),
-                            if (wide)
-                              Expanded(child: navigation)
-                            else
-                              const Spacer(),
-                            IconButton(
-                              tooltip: s['zoomOut'],
-                              onPressed: ready
-                                  ? () => _controller.zoomDown()
-                                  : null,
-                              icon: const Icon(Icons.zoom_out),
-                            ),
-                            IconButton(
-                              tooltip: s['zoomIn'],
-                              onPressed: ready
-                                  ? () => _controller.zoomUp()
-                                  : null,
-                              icon: const Icon(Icons.zoom_in),
-                            ),
-                            IconButton(
-                              tooltip: s['fit'],
-                              onPressed: ready
-                                  ? () => _controller.goToPage(
-                                      pageNumber: _page,
-                                      anchor: PdfPageAnchor.all,
-                                    )
-                                  : null,
-                              icon: const Icon(Icons.fit_screen),
-                            ),
-                            if (wide)
-                              Text(
-                                _saving ? s['saving'] : s['saved'],
-                                style: Theme.of(context).textTheme.bodySmall,
+                                    : null,
+                                icon: const Icon(Icons.view_sidebar_outlined),
                               ),
-                          ],
-                        ),
+                              if (wide)
+                                Expanded(child: navigation)
+                              else
+                                const Spacer(),
+                              IconButton(
+                                tooltip: s['zoomOut'],
+                                onPressed: ready
+                                    ? () => _controller.zoomDown()
+                                    : null,
+                                icon: const Icon(Icons.zoom_out),
+                              ),
+                              IconButton(
+                                tooltip: s['zoomIn'],
+                                onPressed: ready
+                                    ? () => _controller.zoomUp()
+                                    : null,
+                                icon: const Icon(Icons.zoom_in),
+                              ),
+                              IconButton(
+                                tooltip: s['fit'],
+                                onPressed: ready
+                                    ? () => _showPage(
+                                        _page,
+                                        anchor: PdfPageAnchor.all,
+                                      )
+                                    : null,
+                                icon: const Icon(Icons.fit_screen),
+                              ),
+                              if (wide)
+                                Text(
+                                  _saving ? s['saving'] : s['saved'],
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -1459,6 +2003,27 @@ class _ReaderScreenState extends State<ReaderScreen>
         ),
       ),
     );
+  }
+}
+
+/// pdfrx reports every annotation with a comment as a "link". Only tint real
+/// links (a web address or a jump inside the PDF), so highlights, drawings and
+/// notes keep their own look.
+void paintRealLinks(
+  Canvas canvas,
+  Rect pageRect,
+  PdfPage page,
+  List<PdfLink> links,
+) {
+  final paint = Paint()..color = const Color(0x322196F3);
+  for (final link in links) {
+    if (link.url == null && link.dest == null) continue;
+    for (final rect in link.rects) {
+      canvas.drawRect(
+        rect.toRectInDocument(page: page, pageRect: pageRect),
+        paint,
+      );
+    }
   }
 }
 

@@ -1,5 +1,32 @@
 # Dependency and licensing review
 
+## Current release review — 2026-11-18
+
+The lockfile was updated on 2026-12-21 for pdfrx 3.8.1, with Flutter 3.50.3 /
+Dart 3.14.3. The inventory check verifies the actual package license texts, their
+raw SHA-256 values and the lockfile hash. pdfrx still uses PDFium chromium/8125. The raw macOS arm64 PDFium
+hook output matches the recorded `a45c4464…` binary hash; Flutter's packaged
+copy can differ after Mach-O wrapping/signing and must be qualified separately.
+
+On Windows/Linux the printing plugin and pdfrx both bundled a PDFium library
+with the same file name into the same folder (printing defaulted to chromium/5200,
+pdfrx uses chromium/8125). Since 2026-11-27 `windows/pdfium_pin.cmake` and
+`linux/pdfium_pin.cmake` pin the printing plugin to chromium/8125 and the install
+step fails unless the one bundled library matches the recorded SHA-256 for the
+target, which covers both downloads. Hashes, notice comparison and the plugin
+API check are in [native-pdfium-windows-linux.json](native-pdfium-windows-linux.json).
+The pinned pdfium_dart 0.4.5 hook checks the SHA-256 of each archive it
+downloads. Android has no install-time check yet and needs its own
+exact-artifact advisory and notice review. A successful build alone
+does not close that gate.
+
+Use `python3 tool/license_inventory.py --check` for non-mutating verification.
+Regenerate notices only after an intentional dependency update and review the
+diff. See [current build/test evidence](RELEASE_READINESS.md) and the
+[third-party notice index](../THIRD_PARTY_NOTICES.md).
+
+## Component review
+
 Reviewed 2026-11-12 from primary package/upstream sources. This is an engineering
 inventory, not a claim that every resolved binary has been qualified.
 
@@ -7,22 +34,32 @@ inventory, not a claim that every resolved binary has been qualified.
 | --- | --- | --- |
 | Cave Paper source | MIT | Full license at repository root |
 | Flutter/Dart SDK | BSD-style plus engine notices | Not bundled here; verify exact chosen SDK notices |
-| material_ui 1.0.0 | BSD-3-Clause | Official Flutter standalone Material; use its own localizations |
-| pdfrx 2.12.0 | MIT | Viewer/search/outline API inspected; notice included |
-| pdfium_flutter / pdfium_dart | MIT wrappers | Resolve exact versions and platform hooks after pub get |
+| material_ui 1.14.0 | BSD-3-Clause | Official Flutter standalone Material; use its own localizations |
+| pdfrx 3.8.1 | MIT | Viewer/search/outline API inspected; notice included |
+| pdfium_flutter 0.4.4 / pdfium_dart 0.4.5 | MIT wrappers | pdfium_dart is used directly to write annotations. Its hook now checks each PDFium archive against a pinned SHA-256 |
+| ffi 2.2.0 | BSD-3-Clause | Native memory for those calls |
 | pdfrx_engine | MIT | Transitive engine selected by pdfrx; not manually overridden |
 | PDFium native builds | BSD-style + third-party licenses | Exact artifacts/notices must be collected and inspected |
 | file_selector 1.0.4 | BSD-3-Clause | Open on all five targets; Save As unavailable on Android/iOS |
-| printing 5.15.1 / pdf 3.13.1 | Apache-2.0 | Explicit system print dialog; package license texts collected. Windows/Linux extra PDFium 5200 unverified download blocks release; Apple uses system PDF rendering. |
+| printing 5.15.1 / pdf 3.13.1 | Apache-2.0 | Explicit system print dialog; package license texts collected. Windows/Linux PDFium pinned to pdfrx's chromium/8125 and hash-checked at install (printing UI hidden there); Apple uses system PDF rendering. |
 | share_plus 13.3.0 | BSD-3-Clause | Native user-initiated file sharing; source/license inspected, exact transitive notices collected; device acceptance pending |
 | path_provider 2.1.5 | BSD-3-Clause | Native app support directory, no web target |
-| crypto 3.0.7 / path 1.9.1 | BSD-3-Clause | Hashing and safe managed paths |
+| crypto 3.0.8 / path 1.9.1 | BSD-3-Clause | Hashing and safe managed paths. crypto moved from 3.0.7 for pdf_cos |
+| pdf_document / pdf_cos 16.6.0 | Apache-2.0 | Pure Dart; read and write PDF structure for editing, blackouts and AES-256. No network or native code used. Pinned exactly |
+| bidi 2.0.13 | MIT | Pure Dart; orders mixed Arabic and English text |
+| image 4.13.1 | MIT | Pure Dart; decodes and encodes JPEG/PNG |
+| image_picker 1.2.4 | BSD-3-Clause / Apache-2.0 | System camera and photo picker on Android/iOS; device acceptance pending |
+| Tesseract tessdata_fast `ara`, `eng` | Apache-2.0 | Data only, word lists removed by `tool/build_ocr_models.py`, which checks the source SHA-256. Tesseract's own code is not included |
 | IBM Plex Sans / Sans Arabic | SIL OFL 1.1 | Four unmodified TTF files and both license notices included |
 
 ## Version and offline findings
 
-The selected pdfrx release requires Flutter >=3.47/Dart >=3.13. Its source was
-inspected at `b500740c3952af87502aa33dbc0bba900783f397`. It uses the
+The selected pdfrx release requires Flutter >=3.50/Dart >=3.14. Version 2.12.0
+swapped the copy and print permission bits, so copying a protected PDF could be
+allowed; 3.4.2 and later fix this and `test/pdf_permissions_native_test.dart`
+guards it. The PDFium build, chromium/8125, did not change in the upgrade. The
+source of 2.12.0 was inspected at `b500740c3952af87502aa33dbc0bba900783f397`;
+3.8.1 has not had the same full source review. It uses the
 `material_ui` family, so this application uses that consistently, including its
 localization delegates. No Syncfusion or proprietary/commercial-license PDF SDK
 has been selected.

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cave. See AUTHORS.md.
+# SPDX-License-Identifier: MIT
+
 """Regenerate the fully synthetic sample. ReportLab is a development tool only."""
 from pathlib import Path
 from reportlab.pdfgen import canvas
@@ -30,10 +33,10 @@ def main() -> None:
             'Export the annotation JSON with this PDF to move your notes.',
             'Privacy reminder: notes and PDFs are not encrypted by Cave Paper.',
         ]),
-        ('Know what is supported', 'A reader first, with honest boundaries', [
-            'The sample fields below demonstrate PDF form rendering only.',
-            'Form editing and saving are not implemented in this first version.',
-            'OCR, PDF content editing, digital signatures and printing come later.',
+        ('Know what is supported', 'Useful tools, with honest boundaries', [
+            'Fill in the sample fields below with Edit and sign.',
+            'Every change is saved as a new PDF. This one stays the same.',
+            'Your signature is a drawing. Certificate signatures are not supported.',
             'Your device backups may contain local PDFs. Keep those backups secure.',
         ]),
     ]
@@ -48,7 +51,7 @@ def main() -> None:
         for line in paragraphs:
             c.setFont('Plex', 11.5); c.setFillColor(HexColor('#243E49')); c.drawString(44, y, line); y -= 34
         if page == 3:
-            c.setFont('PlexSemi', 12); c.drawString(44, 385, 'Demo name (display only)')
+            c.setFont('PlexSemi', 12); c.drawString(44, 385, 'Demo name')
             c.acroForm.textfield(name='demo_name', value='Synthetic reader sample', x=44, y=342,
                                 width=330, height=30, borderWidth=1, fillColor=white)
             c.acroForm.checkbox(name='demo_consent', x=44, y=290, checked=True, size=16)

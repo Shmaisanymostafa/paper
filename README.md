@@ -1,151 +1,111 @@
-# Cave Paper
+<p align="center">
+  <img src="docs/readme-assets/product-icon.png" alt="Cave Paper icon" width="240">
+</p>
 
-**A quiet, private PDF workspace. Open source. Offline. No account.**
+<p align="center">
+  Powered by&nbsp;
+  <a href="https://cave.technology"><img src="docs/readme-assets/cave-mark.png" alt="Cave logo" height="22" align="middle"></a>
+  &nbsp;<a href="https://cave.technology"><b>Cave</b></a>
+</p>
 
-Cave Paper is a Flutter PDF-reader implementation for Android, iOS, macOS,
-Windows and Linux. The first version keeps original PDFs unchanged and stores
-reading state and annotations locally. It has no Cave Accounts dependency,
-backend, advertising, analytics, remote font loading or app update service.
+<h1 align="center">Cave Paper</h1>
 
-> **Status: development source, not a qualified beta.** Mac validation now passes
-> static analysis and 72 automated tests (4 skipped, local PDFium configured). macOS PDFium sample and reader-toolbar integration pass. Native runners and locked dependencies
-> are included. Source is published at [Shmaisanymostafa/paper](https://github.com/Shmaisanymostafa/paper).
-> Native installation and device acceptance remain pending. See [validation status](docs/VALIDATION.md).
+<p align="center">
+  <b>A quiet, private PDF reader and editor. Open source. Offline. No account.</b><br>
+  كهف للملفات: قارئ ومحرر PDF هادئ وخاص، مفتوح المصدر، يعمل دون إنترنت ودون حساب.
+</p>
 
-## Implemented in source
+<p align="center">
+  <a href="https://github.com/Shmaisanymostafa/paper/actions/workflows/check.yml"><img src="https://github.com/Shmaisanymostafa/paper/actions/workflows/check.yml/badge.svg" alt="Check status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-informational" alt="Platforms">
+</p>
 
-- Native local-file picker; PDF import into an app-managed library (200 MiB limit).
-- Content-addressed deduplication, SHA-256 integrity checks and recent reading.
-- Scroll, pinch/zoom, page navigation and PDF contents/outline.
-- Selectable-text search with progress and highlighted results; no OCR claim.
-- Saved page bookmarks, page notes and text highlights.
-- Grouped icon-and-label reading tools with local favorite pins (three wide, one compact).
-- Remembered reader side panel and distraction-free mode with visible restore and Escape.
-- Library title search, clear search, result counts and recent/title/import sorting.
-- Explicit system print dialog on Apple/Android (whole document, uniform page sizes, unprotected PDFs up to 64 MiB; notes excluded).
-- Annotation JSON import/export, bound to the exact PDF fingerprint.
-- Password dialog for encrypted PDFs, without saving passwords.
-- English/Arabic with RTL, locally bundled IBM Plex, light/dark/system themes.
-- Checksummed metadata snapshots, serialized changes and previous-generation recovery.
-- Explicit removal of the imported copy, never the selected original file.
+Cave Paper reads, marks up, signs, edits and organizes your PDFs entirely on your device.
+There is no account, no server, no ads, no analytics and no tracking. Your
+original files are never changed.
 
-Annotations are **app-local sidecars**, not standard annotations embedded in a
-PDF. They are not redactions. Share the original PDF plus the exported annotation
-JSON to carry them to another Cave Paper installation. On desktop, export uses
-Save As. Mobile also retains explicit copying of the JSON. Android, iOS, macOS
-and Windows offer native Share PDF with optional annotation JSON; actual native
-share-sheet acceptance on each target remains pending.
+<p align="center">
+  <img src="docs/screenshots/library-en-desktop.png" alt="Cave Paper library on desktop" width="620">
+  &nbsp;
+  <img src="docs/screenshots/library-ar-phone.png" alt="Cave Paper in Arabic on a phone" width="200">
+</p>
 
-Existing forms and annotations may render through PDFium. **Form filling/saving,
-editing existing PDF text/images, OCR, digital signatures, redaction,
-and background syncing are not implemented. Native open-with adapters and
-file-association metadata are implemented in source for all five targets, but
-remain unqualified until native platform acceptance. See
-[file associations](docs/FILE_ASSOCIATIONS.md). The app never changes your default
-PDF viewer automatically.**
+## Why Cave Paper
 
-## Start development
+- **Private by design.** Works fully offline. Nothing is uploaded, synced or
+  measured. See [privacy](docs/PRIVACY.md).
+- **Your originals stay untouched.** Highlights and notes are kept beside the
+  PDF; saving them into a PDF always creates a new copy.
+- **Arabic and English, built in.** Full right-to-left layout and IBM Plex
+  fonts bundled in the app.
+- **One app, five platforms.** Android, iOS, macOS, Windows and Linux from one
+  open-source codebase.
+- **Free and open source** under the MIT license.
 
-Requirements are selected from pdfrx 2.12.0: **Flutter >=3.47, Dart >=3.13**.
-Native PDFium requires a C toolchain. iOS needs Xcode on macOS; Windows needs
-Visual Studio's desktop C++ tools and Developer Mode; Linux needs Flutter's GTK
-build dependencies. Native code and engine binaries are downloaded at build time,
-not app runtime. iOS targets 15+, macOS 12+.
+## Features
+
+- **Read:** smooth scrolling and zoom, page jump, table of contents, text search
+  with highlighted results, dark pages and a two-page view, left to right or right to left.
+- **Mark up:** highlights in six colours, page notes, bookmarks and pen drawing.
+  Annotations other apps already put in a PDF are listed too.
+- **Save and share:** save a copy with your highlights as standard PDF
+  annotations that other readers show; share or print the PDF; export notes.
+- **Sign and edit:** draw a signature or photograph one, and reuse it; add text
+  and pictures; change existing lines of text; fill in forms; black out private
+  parts for good.
+- **Scan:** turn photos of paper into a straightened, clean PDF, and read
+  Arabic and English text so scans can be searched.
+- **PDF tools:** page numbers, watermark, AES-256 password, smaller files, and
+  pages to pictures or pictures to PDF.
+- **Edit pages:** reorder, rotate, delete, split and merge pages into a new PDF,
+  with undo.
+- **Organize:** an app library with thumbnails, favourites, reading progress,
+  search and sorting; continue where you left off.
+- **Fits in:** open PDFs from Files or Finder, Share to Cave Paper on Android,
+  password-protected PDFs, light, dark and black themes.
+
+Every change is saved as a new PDF. Signatures are pictures of your signature:
+certificate-based digital signatures are not supported. Text recognition is not
+perfect, so check important text against the page. Details and limits are in
+[development and technical details](docs/DEVELOPMENT.md).
+
+## Download
+
+Cave Paper is in **beta**. The first downloads will appear on the
+[Releases page](https://github.com/Shmaisanymostafa/paper/releases) with
+SHA-256 checksums. Until then you can build it from source.
+
+## Build from source
+
+Requires Flutter 3.50.3, Git and Python 3.9+.
 
 ```bash
-python3 tool/bootstrap.py
-flutter pub get
-dart format lib test integration_test
-python3 tool/license_inventory.py
-python3 tool/check.py
-flutter run -d macos   # or linux, windows, an Android/iOS device
+git clone https://github.com/Shmaisanymostafa/paper.git
+cd paper
+flutter pub get --enforce-lockfile
+python3 tool/check.py        # tests, analysis, formatting and license checks
+flutter run -d macos         # or linux, windows, an Android/iOS device
 ```
 
-`bootstrap.py` generates only the five native runners and refuses to overwrite
-existing runners. It preserves all app source and tests, sets the native app ID
-to `technology.cave.paper`, adds macOS user-selected-file entitlement and removes
-release networking entitlements. Review and commit the generated runners and
-resolved `pubspec.lock` after a successful build. No lockfile is fabricated here.
+Platform toolchains, native tests and release steps are in
+[development](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md) and the
+[release checklist](docs/RELEASE.md).
 
-To exercise real PDFium rendering locally:
+## Contributing
 
-```bash
-python3 tool/check.py --device macos
-```
+Bug reports, translations and pull requests are welcome. Read
+[Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+Ask for help through [Support](SUPPORT.md), and report security problems
+privately as described in [Security](SECURITY.md).
 
-The integration test opens the bundled synthetic PDF, extracts known text,
-renders a page, and verifies that the imported bytes remain unchanged while Dart
-HTTP is forbidden. It does not establish behavior on other platforms.
+## License
 
-## Reading workflow
+Cave Paper is released under the [MIT license](LICENSE). It is built on
+[pdfrx](https://pub.dev/packages/pdfrx) and Google's PDFium; the IBM Plex fonts
+are under the SIL Open Font License, and the text recognition models come from
+Tesseract under the Apache License 2.0. All third-party notices are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and shown inside the app.
 
-1. Open a PDF, or try the bundled sample. Import makes a local copy.
-2. Use search/contents, pinch or zoom controls and the page-number button.
-3. Bookmark the current page. Select text, then choose **Highlight selected text**
-   from the reading menu; add a page note from the same menu.
-4. Reopen the app to resume. Export annotations before removing a library entry.
-5. View **Settings** to see the exact data directory. Back up that whole directory
-   with the app closed; it contains imported PDFs, notes and settings.
-
-The app does not encrypt its data folder. OS permissions and device encryption
-protect local files. Device backups may contain them; uninstalling can remove
-app-managed copies. Passwords are memory-only. External links are never launched;
-the reader offers a warning and an explicit copy action instead.
-
-## Architecture
-
-| Layer | Responsibility |
-| --- | --- |
-| `lib/domain` | Versioned document, note, geometry and annotation contracts |
-| `lib/data` | Bounded import, checksums, local transactions and offline policy |
-| `lib/ui` | Library, reader, settings and bilingual user-facing strings |
-| `test` | Storage faults, concurrency, annotations, privacy and responsive UI |
-| `integration_test` | Actual PDFium render/extract test on a native device |
-| `tool` | Runner generation, one-command checks and license inventory |
-
-See [architecture](docs/ARCHITECTURE.md), [privacy](docs/PRIVACY.md),
-[license review](docs/DEPENDENCIES.md), and [release checklist](docs/RELEASE.md).
-
-## Open-source license
-
-Cave Paper code is MIT licensed. The IBM Plex fonts are unmodified SIL OFL 1.1
-assets; their notices are included. pdfrx is MIT and PDFium is BSD-style with
-additional third-party notices. The precise resolved package graph and downloaded
-native binaries **still require a complete notice/compatibility audit before
-binary publication**. No proprietary PDF SDK is selected and no native binaries
-are included in this source tree.
-
-The Cave name and logos identify their owner; the MIT code license does not
-grant trademark rights. Forks may rename the app.
-
-## Repository status
-
-Source is published at https://github.com/Shmaisanymostafa/paper.
-No qualified beta binaries are published. No CI, cloud project, hosting,
-payment or deployment has been enabled.
-
-## Explicit sharing
-
-Reading remains offline. **Share PDF** is an explicit user action on Android,
-iOS, macOS and Windows. It hands an unchanged PDF copy to the OS share sheet,
-optionally with a separate, **unencrypted** annotation JSON file. The JSON can
-contain highlighted text from protected PDFs. PDF password protection is retained;
-notes are not embedded. Users choose the recipient/destination in the system UI.
-Recipients and the system cache may retain copies. A selected share action is not
-proof of delivery. Linux keeps the existing annotation Save As flow.
-
-## Printing limits and desktop dependency gate
-
-Printing never chooses a destination or silently submits a job; the OS may
-preselect its default printer, and the user must confirm. Cave Paper supplies the
-unchanged PDF bytes. This initial implementation prints the entire document at its
-original uniform page size. Protected/restricted PDFs, mixed page sizes and files
-over 64 MiB are refused. Annotation JSON is not printed. Actual printers, driver
-behavior and mobile devices remain unqualified.
-
-The printing plugin's Windows/Linux builds introduce an additional PDFium parser
-(default version 5200, download without archive hash). Those builds MUST NOT be
-released until its version, integrity and notices are pinned/reviewed or that
-backend is replaced. Printing UI is hidden on Windows/Linux for now; this does
-not remove the plugin from their build graphs. Apple uses OS PDF rendering for
-printing. This source change does not qualify any installer for distribution.
+The Cave name and logos identify their owner; the MIT license does not grant
+trademark rights. Forks are welcome under a different name.

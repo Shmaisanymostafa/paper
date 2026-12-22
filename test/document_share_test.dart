@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:cave_paper/data/library_repository.dart';
@@ -68,6 +69,30 @@ void main() {
         includeAnnotations: true,
       );
       await repo.verifyDocument(doc);
+      expect(await repo.documentFile(doc.id).readAsBytes(), pdf);
+    },
+  );
+
+  test(
+    'a PDF with notes written in is sent alone, original untouched',
+    () async {
+      final annotated = utf8.encode('%PDF-1.7\nannotated copy\n%%EOF');
+      final exporter = DocumentShare(
+        temporaryDirectory: () async => temp,
+        share: (params) async {
+          expect(params.files, hasLength(1));
+          expect(await params.files!.single.readAsBytes(), annotated);
+          expect(params.fileNameOverrides, ['Private report.pdf']);
+          return const ShareResult('', ShareResultStatus.dismissed);
+        },
+      );
+      await exporter.share(
+        repository: repo,
+        document: doc,
+        origin: origin,
+        includeAnnotations: false,
+        pdfBytes: Uint8List.fromList(annotated),
+      );
       expect(await repo.documentFile(doc.id).readAsBytes(), pdf);
     },
   );
@@ -156,6 +181,63 @@ void main() {
     expect(calls, 2);
   });
 
+  for (final change in ['replace', 'grow', 'remove']) {
+    test('source $change during preparation cancels and cleans staged copy', () async {
+      var calls = 0;
+      var alterSource = true;
+      final source = repo.documentFile(doc.id);
+      final exporter = DocumentShare(
+        temporaryDirectory: () async {
+          if (alterSource) {
+            switch (change) {
+              case 'replace':
+                await source.writeAsBytes(List.filled(pdf.length, 65));
+              case 'grow':
+                await source.writeAsBytes([...pdf, ...List.filled(100000, 65)]);
+              case 'remove':
+                await source.delete();
+            }
+          }
+          return temp;
+        },
+        share: (params) async {
+          calls++;
+          expect(await params.files!.first.readAsBytes(), pdf);
+          return const ShareResult('', ShareResultStatus.dismissed);
+        },
+      );
+      await expectLater(
+        exporter.share(
+          repository: repo,
+          document: doc,
+          origin: origin,
+          includeAnnotations: true,
+        ),
+        throwsA(
+          anyOf(isA<LibraryFormatException>(), isA<FileSystemException>()),
+        ),
+      );
+      expect(calls, 0);
+      expect(
+        await temp
+            .list()
+            .where((f) => f.path.contains('cave-paper-share-'))
+            .toList(),
+        isEmpty,
+      );
+      // Failed preparation releases the busy guard, allowing a repaired retry.
+      alterSource = false;
+      await source.writeAsBytes(pdf);
+      await exporter.share(
+        repository: repo,
+        document: doc,
+        origin: origin,
+        includeAnnotations: false,
+      );
+      expect(calls, 1);
+    });
+  }
+
   test('failure releases busy guard for another attempt', () async {
     var calls = 0;
     final exporter = DocumentShare(
@@ -227,6 +309,25 @@ void main() {
           .toList(),
       isEmpty,
     );
+  });
+
+  test('old share copies are removed, recent and foreign ones kept', () async {
+    Future<Directory> folder(String name) async {
+      final dir = await Directory('${temp.path}/$name').create();
+      await File('${dir.path}/copy.pdf').writeAsString('private');
+      return dir;
+    }
+
+    final own = await folder('cave-paper-share-old');
+    final foreign = await folder('another-app');
+    final exporter = DocumentShare(temporaryDirectory: () async => temp);
+    await exporter.removeStaleCopies();
+    expect(await own.exists(), isTrue);
+    await exporter.removeStaleCopies(
+      now: DateTime.now().add(const Duration(hours: 25)),
+    );
+    expect(await own.exists(), isFalse);
+    expect(await foreign.exists(), isTrue);
   });
 
   test('closed reader never reaches native share', () async {

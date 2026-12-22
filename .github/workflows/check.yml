@@ -1,0 +1,110 @@
+# Copyright (c) 2026 Cave. See AUTHORS.md.
+# SPDX-License-Identifier: MIT
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+defaults:
+  run:
+    shell: bash
+
+# These jobs build and test only. Nothing is signed, uploaded or released.
+jobs:
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tests and Linux app
+            os: ubuntu-latest
+            target: linux
+          - name: macOS app
+            os: macos-latest
+            target: macos
+          - name: Windows app
+            os: windows-latest
+            target: windows
+          - name: Android app
+            os: ubuntu-latest
+            target: android
+          - name: iOS simulator app
+            os: macos-latest
+            target: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" \
+            https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Resolve locked packages
+        run: flutter pub get --enforce-lockfile
+
+      - name: Install Linux build tools
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - name: Analyze and test
+        if: matrix.target == 'linux'
+        run: python3 tool/check.py
+      - name: Test copies and permissions with the real PDF engine
+        if: matrix.target == 'linux'
+        run: |
+          PDFIUM_PATH="$PWD/build/native_assets/linux/libpdfium.so" flutter test --no-pub \
+            test/*_native_test.dart
+      - name: Build and run on Linux
+        if: matrix.target == 'linux'
+        run: |
+          flutter build linux --release
+          for file in integration_test/*_test.dart; do
+            xvfb-run -a flutter test "$file" -d linux
+          done
+
+      - name: Build and run on macOS
+        if: matrix.target == 'macos'
+        run: |
+          flutter build macos --release --build-name=0.1.0
+          for file in integration_test/*_test.dart; do
+            flutter test "$file" -d macos
+          done
+
+      - name: Build for Windows
+        if: matrix.target == 'windows'
+        run: flutter build windows --release
+
+      - name: Install Java
+        if: matrix.target == 'android'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      # Debug only: release builds need the maintainer's signing key, which is
+      # never stored in this repository or in CI.
+      - name: Build Android debug app
+        if: matrix.target == 'android'
+        run: flutter build apk --debug --target-platform=android-arm64
+
+      - name: Build for the iOS simulator
+        if: matrix.target == 'ios'
+        run: flutter build ios --simulator --debug
