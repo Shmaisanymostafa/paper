@@ -6,7 +6,7 @@ changes in an issue first so they fit the offline PDF-reader scope.
 
 ## Local setup
 
-The verified development SDK is Flutter **3.47.6 stable** (Dart **3.13.5**).
+The verified development SDK is Flutter **3.50.3 stable** (Dart **3.14.3**).
 See [README](README.md) for platform toolchains. Native runners are already
 tracked; do not run `bootstrap.py` on a normal clone.
 

@@ -11,15 +11,23 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../domain/library.dart';
+import '../domain/page_display.dart';
 
 class LibraryRepository {
-  LibraryRepository(this.root, {this.importLimit = maxImportBytes}) {
+  LibraryRepository(
+    this.root, {
+    this.importLimit = maxImportBytes,
+    this.defaultLanguage = 'en',
+  }) {
     if (importLimit < 8 || importLimit > maxImportBytes) {
       throw ArgumentError('Invalid import limit.');
     }
   }
   final Directory root;
   final int importLimit;
+
+  /// Used only until the first snapshot stores a language choice.
+  final String defaultLanguage;
   static final Map<String, Future<void>> _queues = {};
   String? warning;
   static final _generationPattern = RegExp(r'^state-([0-9]{20})\.json$');
@@ -46,6 +54,89 @@ class LibraryRepository {
 
   Future<PaperLibrary> load() => _locked(_read);
 
+  File get _positionsFile => File(p.join(root.path, 'positions.json'));
+
+  /// Reading positions change on every page turn, so they live beside the
+  /// snapshots instead of using up recovery generations. They are convenience
+  /// data: an unreadable file falls back to the positions in the snapshot.
+  Future<Map<String, _ReadingPosition>> _readPositions() async {
+    try {
+      if (!await _positionsFile.exists() ||
+          await _positionsFile.length() > 4 * 1024 * 1024) {
+        return {};
+      }
+      final json = jsonDecode(await _positionsFile.readAsString());
+      if (json is! Map<String, dynamic> || json['version'] != 1) return {};
+      final entries = json['positions'];
+      if (entries is! Map<String, dynamic>) return {};
+      return {
+        for (final MapEntry(:key, :value) in entries.entries)
+          if (documentIdPattern.hasMatch(key))
+            key: ?_ReadingPosition.tryParse(value),
+      };
+    } on FormatException {
+      return {};
+    } on FileSystemException {
+      return {};
+    }
+  }
+
+  Future<void> _writePositions(Map<String, _ReadingPosition> positions) async {
+    final temp = File(p.join(root.path, '.positions-${_uniqueId()}.tmp'));
+    try {
+      await temp.writeAsString(
+        jsonEncode({
+          'version': 1,
+          'positions': {
+            for (final entry in positions.entries)
+              entry.key: entry.value.toJson(),
+          },
+        }),
+        flush: true,
+      );
+      await temp.rename(_positionsFile.path);
+    } finally {
+      if (await temp.exists()) await temp.delete();
+    }
+  }
+
+  /// Remembers where reading stopped without writing a metadata snapshot.
+  Future<PaperLibrary> savePosition(
+    String id, {
+    int? page,
+    DateTime? openedAt,
+  }) => _locked(() async {
+    final state = await _read();
+    final previous = state.find(id);
+    if (previous == null) {
+      throw const LibraryFormatException('Document no longer exists.');
+    }
+    final next = previous.copyWith(lastPage: page, lastOpenedAt: openedAt);
+    if (next.lastPage == previous.lastPage &&
+        next.lastOpenedAt == previous.lastOpenedAt) {
+      return state;
+    }
+    await _storePosition(next);
+    return _replace(state, next);
+  });
+
+  Future<void> _storePosition(PaperDocument document) async {
+    final positions = await _readPositions();
+    positions[document.id] = _ReadingPosition(
+      document.lastPage,
+      document.lastOpenedAt,
+    );
+    await _writePositions(positions);
+  }
+
+  static PaperLibrary _replace(PaperLibrary state, PaperDocument next) =>
+      state.copyWith(
+        documents: [
+          for (final doc in state.documents)
+            if (doc.id == next.id) next else doc,
+        ],
+      );
+
   Future<List<File>> _generations() async {
     if (!await root.exists()) return [];
     final result = <File>[];
@@ -60,8 +151,29 @@ class LibraryRepository {
   }
 
   Future<PaperLibrary> _read() async {
+    final state = await _readSnapshot();
+    if (state.documents.isEmpty) return state;
+    final positions = await _readPositions();
+    if (positions.isEmpty) return state;
+    return state.copyWith(
+      documents: [
+        for (final doc in state.documents)
+          if (positions[doc.id] case final position?)
+            doc.copyWith(
+              lastPage: position.page,
+              lastOpenedAt: position.openedAt,
+            )
+          else
+            doc,
+      ],
+    );
+  }
+
+  Future<PaperLibrary> _readSnapshot() async {
     final files = await _generations();
-    if (files.isEmpty) return PaperLibrary();
+    if (files.isEmpty) {
+      return PaperLibrary(settings: PaperSettings(language: defaultLanguage));
+    }
     for (var i = 0; i < files.length; i++) {
       try {
         if (await files[i].length() > 32 * 1024 * 1024) continue;
@@ -226,7 +338,8 @@ class LibraryRepository {
   Future<PaperLibrary> updateDocument(
     String id,
     PaperDocument Function(PaperDocument) change,
-  ) => _mutate((state) {
+  ) => _locked(() async {
+    final state = await _read();
     final previous = state.find(id);
     if (previous == null) {
       throw const LibraryFormatException('Document no longer exists.');
@@ -237,12 +350,12 @@ class LibraryRepository {
         'Document identity cannot be changed.',
       );
     }
-    return state.copyWith(
-      documents: [
-        for (final doc in state.documents)
-          if (doc.id == id) next else doc,
-      ],
-    );
+    final saved = await _write(_replace(state, next));
+    if (next.lastPage != previous.lastPage ||
+        next.lastOpenedAt != previous.lastOpenedAt) {
+      await _storePosition(next);
+    }
+    return saved;
   });
 
   Future<PaperLibrary> setSettings(PaperSettings settings) =>
@@ -263,16 +376,6 @@ class LibraryRepository {
     ),
   );
 
-  Future<PaperLibrary> setReaderView({bool? nightPages, bool? twoPages}) =>
-      _mutate(
-        (state) => state.copyWith(
-          settings: state.settings.copyWith(
-            nightPages: nightPages,
-            twoPages: twoPages,
-          ),
-        ),
-      );
-
   Future<PaperLibrary> setMarkColors({int? highlight, int? pen}) {
     if ((highlight != null && !isMarkColor(highlight)) ||
         (pen != null && !isMarkColor(pen))) {
@@ -291,6 +394,18 @@ class LibraryRepository {
   Future<PaperLibrary> setLibraryRailCollapsed(bool collapsed) => _mutate(
     (state) => state.copyWith(
       settings: state.settings.copyWith(libraryRailCollapsed: collapsed),
+    ),
+  );
+
+  Future<PaperLibrary> setPageDisplay({
+    required PageSpread spread,
+    required bool darkPages,
+  }) => _mutate(
+    (state) => state.copyWith(
+      settings: state.settings.copyWith(
+        pageSpread: spread,
+        darkPages: darkPages,
+      ),
     ),
   );
 
@@ -319,6 +434,8 @@ class LibraryRepository {
       // The library's first-page preview, if one was rendered.
       final preview = File(p.join(root.path, 'thumbnails', '$id.png'));
       if (await preview.exists()) await preview.delete();
+      final positions = await _readPositions();
+      if (positions.remove(id) != null) await _writePositions(positions);
     } on FileSystemException {
       warning = 'cleanup';
     }
@@ -363,6 +480,28 @@ class LibraryRepository {
         .trim();
     if (text.isEmpty) return 'Document.pdf';
     return text.length > 240 ? text.substring(0, 240) : text;
+  }
+}
+
+class _ReadingPosition {
+  const _ReadingPosition(this.page, this.openedAt);
+  final int page;
+  final DateTime? openedAt;
+
+  Map<String, Object?> toJson() => {
+    'page': page,
+    'openedAt': openedAt?.toUtc().toIso8601String(),
+  };
+
+  static _ReadingPosition? tryParse(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final page = json['page'];
+    final openedAt = json['openedAt'];
+    if (page is! int || page < 1 || page > 100000) return null;
+    return _ReadingPosition(
+      page,
+      openedAt is String ? DateTime.tryParse(openedAt) : null,
+    );
   }
 }
 

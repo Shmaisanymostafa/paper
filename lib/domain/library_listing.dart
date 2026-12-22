@@ -12,6 +12,26 @@ enum LibrarySort {
   final String label;
 }
 
+final _arabicMarks = RegExp('[\u0610-\u061a\u0640\u064b-\u065f\u0670]');
+const _arabicLetters = {
+  'أ': 'ا',
+  'إ': 'ا',
+  'آ': 'ا',
+  'ٱ': 'ا',
+  'ى': 'ي',
+  'ئ': 'ي',
+  'ؤ': 'و',
+  'ة': 'ه',
+};
+final _arabicVariants = RegExp('[${_arabicLetters.keys.join()}]');
+
+/// Search form: ignores case, Arabic vowel marks, tatweel and letter variants
+/// people commonly type interchangeably. Never shown or stored.
+String searchForm(String text) => text
+    .toLowerCase()
+    .replaceAll(_arabicMarks, '')
+    .replaceAllMapped(_arabicVariants, (m) => _arabicLetters[m[0]]!);
+
 /// Presentation-only filtering and stable ordering, never a metadata mutation.
 List<PaperDocument> libraryListing(
   Iterable<PaperDocument> documents, {
@@ -19,10 +39,10 @@ List<PaperDocument> libraryListing(
   required LibrarySort sort,
   bool favoritesOnly = false,
 }) {
-  final needle = query.trim().toLowerCase();
+  final needle = searchForm(query.trim());
   final result = documents
       .where((d) => !favoritesOnly || d.favorite)
-      .where((d) => d.title.toLowerCase().contains(needle))
+      .where((d) => searchForm(d.title).contains(needle))
       .toList();
   result.sort((a, b) {
     final order = switch (sort) {

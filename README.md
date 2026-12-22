@@ -46,7 +46,7 @@ original files are never changed.
 ## Features
 
 - **Read:** smooth scrolling and zoom, page jump, table of contents, text search
-  with highlighted results, night pages and a two-page view on wide screens.
+  with highlighted results, dark pages and a two-page view, left to right or right to left.
 - **Mark up:** highlights in six colours, page notes, bookmarks and pen drawing.
   Annotations other apps already put in a PDF are listed too.
 - **Save and share:** save a copy with your highlights as standard PDF
@@ -70,7 +70,7 @@ SHA-256 checksums. Until then you can build it from source.
 
 ## Build from source
 
-Requires Flutter 3.47.6 (Dart 3.13.5), Git and Python 3.9+.
+Requires Flutter 3.50.3, Git and Python 3.9+.
 
 ```bash
 git clone https://github.com/Shmaisanymostafa/paper.git

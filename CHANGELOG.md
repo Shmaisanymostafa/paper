@@ -6,6 +6,28 @@ by this repository review. `0.1.0-beta.5+5` is the current candidate version in
 
 ## Unreleased
 
+### One codebase: December fixes on the release branch — 2026-12-22
+
+- A PDF opened from the system now appears at once, even while another is open.
+- Save As for pages, highlighted copies and annotation JSON works when only the
+  chosen file is writable, as in the macOS sandbox. It still never replaces an
+  existing file.
+- **Page display** replaces the separate night and two-page switches: dark pages,
+  and pairs left to right or right to left, on every screen size. Earlier choices
+  carry over. The first page now stands alone as a cover.
+- **Save copy with highlights** asks first and, on macOS/Linux, can also save to a
+  new file outside the library.
+- PDFs that forbid copying are respected even when they allow printing. Fixed by
+  pdfrx 3.8.1, which needs Flutter 3.50.
+- Chosen PDFs can be added from a folder on macOS, Windows and Linux.
+- Library search ignores Arabic letter variants, vowel marks and tatweel.
+- A first start follows the device language (English or Arabic).
+- Notes are listed by page.
+- The reading position is saved apart from the recovery snapshots.
+- Old shared PDF copies are deleted from the cache after 24 hours.
+- Android opts out of cloud backup.
+- GitHub Actions also builds for the iOS simulator and tests with the real PDFium.
+
 ### Release preparation — 2026-11-27
 
 - **Windows/Linux PDFium fix:** pdfrx and the printing plugin both bundled a

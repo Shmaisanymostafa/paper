@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import 'page_display.dart';
+
 const librarySchema = 1;
 const maxImportBytes = 200 * 1024 * 1024;
 final documentIdPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -51,10 +53,10 @@ class PaperSettings {
     this.pinnedTools = 0,
     this.readerPanelVisible = true,
     this.libraryRailCollapsed = false,
-    this.nightPages = false,
-    this.twoPages = false,
     this.highlightColor = defaultHighlightColor,
     this.penColor = defaultPenColor,
+    this.pageSpread = PageSpread.single,
+    this.darkPages = false,
   });
   final Appearance appearance;
   final String language;
@@ -63,34 +65,30 @@ class PaperSettings {
   final bool readerPanelVisible;
   final bool libraryRailCollapsed;
 
-  /// Reader shows pages with inverted colours for reading in the dark.
-  final bool nightPages;
-
-  /// Reader shows two pages side by side on wide screens.
-  final bool twoPages;
-
   /// Last chosen colours (0xRRGGBB) for new highlights and pen strokes.
   final int highlightColor, penColor;
+  final PageSpread pageSpread;
+  final bool darkPages;
   PaperSettings copyWith({
     Appearance? appearance,
     String? language,
     int? pinnedTools,
     bool? readerPanelVisible,
     bool? libraryRailCollapsed,
-    bool? nightPages,
-    bool? twoPages,
     int? highlightColor,
     int? penColor,
+    PageSpread? pageSpread,
+    bool? darkPages,
   }) => PaperSettings(
     appearance: appearance ?? this.appearance,
     language: language ?? this.language,
     pinnedTools: pinnedTools ?? this.pinnedTools,
     readerPanelVisible: readerPanelVisible ?? this.readerPanelVisible,
     libraryRailCollapsed: libraryRailCollapsed ?? this.libraryRailCollapsed,
-    nightPages: nightPages ?? this.nightPages,
-    twoPages: twoPages ?? this.twoPages,
     highlightColor: highlightColor ?? this.highlightColor,
     penColor: penColor ?? this.penColor,
+    pageSpread: pageSpread ?? this.pageSpread,
+    darkPages: darkPages ?? this.darkPages,
   );
   Map<String, Object?> toJson() => {
     'appearance': appearance.name,
@@ -98,10 +96,10 @@ class PaperSettings {
     'pinnedTools': pinnedTools,
     'readerPanelVisible': readerPanelVisible,
     'libraryRailCollapsed': libraryRailCollapsed,
-    'nightPages': nightPages,
-    'twoPages': twoPages,
     'highlightColor': highlightColor,
     'penColor': penColor,
+    'pageSpread': pageSpread.name,
+    'darkPages': darkPages,
   };
   factory PaperSettings.fromJson(Map<String, dynamic> json) {
     final appearance = json['appearance'];
@@ -109,18 +107,27 @@ class PaperSettings {
     final pinnedTools = json['pinnedTools'] ?? 0;
     final readerPanelVisible = json['readerPanelVisible'] ?? true;
     final libraryRailCollapsed = json['libraryRailCollapsed'] ?? false;
-    final nightPages = json['nightPages'] ?? false;
-    final twoPages = json['twoPages'] ?? false;
     final highlightColor = json['highlightColor'] ?? defaultHighlightColor;
     final penColor = json['penColor'] ?? defaultPenColor;
+    // Beta 5 stored these choices as nightPages and twoPages, and turned pairs
+    // right to left in Arabic.
+    final darkPages = json['darkPages'] ?? json['nightPages'] ?? false;
+    final pageSpread =
+        json['pageSpread'] ??
+        (json['twoPages'] == true
+                ? (language == 'ar'
+                      ? PageSpread.facingRightToLeft
+                      : PageSpread.facing)
+                : PageSpread.single)
+            .name;
     if (!isMarkColor(highlightColor) ||
         !isMarkColor(penColor) ||
         !Appearance.values.any((v) => v.name == appearance) ||
         !['en', 'ar'].contains(language) ||
         readerPanelVisible is! bool ||
         libraryRailCollapsed is! bool ||
-        nightPages is! bool ||
-        twoPages is! bool ||
+        !PageSpread.values.any((v) => v.name == pageSpread) ||
+        darkPages is! bool ||
         pinnedTools is! int ||
         pinnedTools < 0 ||
         pinnedTools > 255) {
@@ -132,10 +139,10 @@ class PaperSettings {
       pinnedTools: pinnedTools,
       readerPanelVisible: readerPanelVisible,
       libraryRailCollapsed: libraryRailCollapsed,
-      nightPages: nightPages,
-      twoPages: twoPages,
       highlightColor: highlightColor as int,
       penColor: penColor as int,
+      pageSpread: PageSpread.values.firstWhere((v) => v.name == pageSpread),
+      darkPages: darkPages,
     );
   }
 }
@@ -245,6 +252,16 @@ class PaperNote {
       color: color as int?,
     );
   }
+}
+
+/// Reading order for display; notes on one page keep the order they were added.
+List<PaperNote> notesByPage(Iterable<PaperNote> notes) {
+  final indexed = notes.indexed.toList()
+    ..sort((a, b) {
+      final order = a.$2.page.compareTo(b.$2.page);
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, note) in indexed) note];
 }
 
 class PaperDocument {

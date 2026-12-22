@@ -8,6 +8,17 @@ class PaperStrings {
   String get appName => isArabic ? 'كهف للملفات' : 'Cave Paper';
   String operator [](String key) => (isArabic ? ar : en)[key] ?? en[key] ?? key;
   static const en = <String, String>{
+    'pageDisplay': 'Page display…',
+    'pageSpreadSingle': 'One page',
+    'pageSpreadFacing': 'Two pages, left to right',
+    'pageSpreadFacingRtl': 'Two pages, right to left',
+    'darkPages': 'Dark pages',
+    'darkPagesHint':
+        'Changes how pages look here, not the PDF or its printed copies.',
+    'folderOpen': 'Add from a folder',
+    'folderError': 'This folder could not be read. Choose another folder.',
+    'folderAdded': 'PDFs added: {added}',
+    'folderAddedSome': 'PDFs added: {added}. Could not add: {failed}. Each must be a valid PDF under 200 MiB.',
     'folderSelectTitle': 'Choose PDFs to copy',
     'folderSelectHint': 'Select up to the shown limit. Only selected files will be copied into Paper. Originals stay unchanged. This does not enable folder syncing.',
     'folderSelectIncomplete':
@@ -243,8 +254,10 @@ class PaperStrings {
     'saveWithHighlights': 'Save copy with highlights',
     'highlightedSuffix': 'highlighted',
     'highlightsSaved': 'Saved a copy with your highlights and notes in the library. Other PDF apps show them too.',
+    'highlightsToLibrary': 'Add to library',
+    'highlightsDetail': 'Creates a separate PDF with your highlights, drawings and notes inside it, so other PDF apps can show them. Anyone who gets the copy can read them. Bookmarks are not included. If the PDF is digitally signed, other apps may report that it was changed after signing. Your original stays unchanged.',
     'highlightsNone': 'Add a highlight or note first.',
-    'highlightsError': 'Could not save the highlights into a PDF. Protected PDFs cannot be changed.',
+    'highlightsError': 'Could not save the highlights into a PDF. Protected PDFs cannot be changed, and existing files are never replaced.',
     'editedSuffix': 'edited',
     'editProtected': 'This PDF is protected, so its pages cannot be edited.',
     'editTooMany': 'That would make more than 2000 pages.',
@@ -263,12 +276,19 @@ class PaperStrings {
     'deviceSortModified': 'Date modified',
     'deviceSortName': 'Name',
     'deviceAllFolders': 'All folders',
-    'nightPages': 'Night pages',
-    'normalPages': 'Normal pages',
-    'twoPages': 'Two pages side by side',
-    'onePage': 'One page at a time',
   };
   static const ar = <String, String>{
+    'pageDisplay': 'عرض الصفحات…',
+    'pageSpreadSingle': 'صفحة واحدة',
+    'pageSpreadFacing': 'صفحتان من اليسار إلى اليمين',
+    'pageSpreadFacingRtl': 'صفحتان من اليمين إلى اليسار',
+    'darkPages': 'صفحات داكنة',
+    'darkPagesHint':
+        'يغيّر مظهر الصفحات هنا فقط، وليس ملف PDF أو نسخه المطبوعة.',
+    'folderOpen': 'إضافة من مجلد',
+    'folderError': 'تعذرت قراءة هذا المجلد. اختر مجلداً آخر.',
+    'folderAdded': 'ملفات PDF المضافة: {added}',
+    'folderAddedSome': 'ملفات PDF المضافة: {added}. تعذرت إضافة: {failed}. يجب أن يكون كل ملف PDF صالحاً وأصغر من ٢٠٠ ميبيبايت.',
     'folderSelectTitle': 'اختر ملفات PDF لنسخها',
     'folderSelectHint': 'اختر حتى الحد الموضح. ستُنسخ الملفات المحددة فقط إلى كهف للملفات. تبقى الملفات الأصلية دون تغيير. لا يؤدي هذا إلى تفعيل مزامنة المجلد.',
     'folderSelectIncomplete':
@@ -510,6 +530,8 @@ class PaperStrings {
     'saveWithHighlights': 'حفظ نسخة مع التظليل',
     'highlightedSuffix': 'مظلّل',
     'highlightsSaved': 'حُفظت في مكتبتك نسخة فيها التظليل والملاحظات، وتظهر أيضاً في تطبيقات PDF الأخرى.',
+    'highlightsToLibrary': 'إضافة إلى المكتبة',
+    'highlightsDetail': 'ينشئ ملف PDF منفصلاً يحتوي على تظليلك ورسوماتك وملاحظاتك لتظهر في تطبيقات PDF الأخرى. يمكن لأي شخص يحصل على النسخة قراءتها. لا تُضمَّن الإشارات المرجعية. إذا كان الملف موقّعاً رقمياً فقد تشير التطبيقات الأخرى إلى أنه تغيّر بعد التوقيع. يبقى ملفك الأصلي دون تغيير.',
     'highlightsNone': 'أضف تظليلاً أو ملاحظة أولاً.',
     'highlightsError':
         'تعذّر حفظ التظليل داخل ملف PDF. لا يمكن تغيير ملفات PDF المحمية.',
@@ -531,9 +553,5 @@ class PaperStrings {
     'deviceSortModified': 'تاريخ التعديل',
     'deviceSortName': 'الاسم',
     'deviceAllFolders': 'كل المجلدات',
-    'nightPages': 'صفحات ليلية',
-    'normalPages': 'صفحات عادية',
-    'twoPages': 'صفحتان متجاورتان',
-    'onePage': 'صفحة واحدة في كل مرة',
   };
 }

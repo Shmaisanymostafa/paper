@@ -1,10 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cave_paper/domain/library.dart';
 import 'package:cave_paper/domain/library_listing.dart';
 import 'package:cave_paper/domain/page_edit.dart';
-import 'package:cave_paper/ui/spread_layout.dart';
+import 'package:cave_paper/domain/page_display.dart';
 import 'package:cave_paper/ui/strings.dart';
 
 final a = 'a' * 64, b = 'b' * 64;
@@ -83,33 +81,6 @@ void main() {
     });
   });
 
-  group('two-page spread', () {
-    test('pairs pages left to right and centres a last single page', () {
-      final r = spreadRects(const [
-        Size(100, 200),
-        Size(100, 200),
-        Size(100, 150),
-      ], margin: 10);
-      expect(r.size, const Size(230, 10 + 200 + 10 + 150 + 10));
-      expect(r.pages[0], const Rect.fromLTWH(10, 10, 100, 200));
-      expect(r.pages[1], const Rect.fromLTWH(120, 10, 100, 200));
-      expect(r.pages[2], const Rect.fromLTWH(65, 220, 100, 150));
-    });
-
-    test('right-to-left puts the first page of each pair on the right', () {
-      final r = spreadRects(
-        const [Size(100, 200), Size(100, 100)],
-        margin: 10,
-        rtl: true,
-      );
-      expect(r.pages[0].left, 120);
-      expect(r.pages[1].left, 10);
-      // The shorter page is centred vertically in its row.
-      expect(r.pages[1].top, 60);
-      expect(spreadRects(const [], margin: 10).pages, isEmpty);
-    });
-  });
-
   group('library metadata', () {
     test('favourite and page count round-trip, and old data still loads', () {
       final doc = PaperDocument(
@@ -143,23 +114,25 @@ void main() {
       expect(doc.copyWith(pageCount: 1, lastPage: 1).progress, 1);
     });
 
-    test('reader view settings default off and reject bad values', () {
-      const settings = PaperSettings();
-      final json = settings.toJson();
-      expect(json['nightPages'], isFalse);
-      expect(json['twoPages'], isFalse);
-      final on = PaperSettings.fromJson({
-        ...json,
-        'nightPages': true,
-        'twoPages': true,
+    test('night pages and two pages from beta 5 become page display', () {
+      final beta5 = const PaperSettings().toJson()
+        ..remove('darkPages')
+        ..remove('pageSpread')
+        ..addAll({'nightPages': true, 'twoPages': true});
+      final english = PaperSettings.fromJson(beta5);
+      expect(english.darkPages, isTrue);
+      expect(english.pageSpread, PageSpread.facing);
+      final arabic = PaperSettings.fromJson({...beta5, 'language': 'ar'});
+      expect(arabic.pageSpread, PageSpread.facingRightToLeft);
+      final off = PaperSettings.fromJson({
+        ...beta5,
+        'nightPages': false,
+        'twoPages': false,
       });
-      expect(on.nightPages && on.twoPages, isTrue);
-      final legacy = Map<String, dynamic>.of(json)
-        ..remove('nightPages')
-        ..remove('twoPages');
-      expect(PaperSettings.fromJson(legacy).nightPages, isFalse);
+      expect(off.darkPages, isFalse);
+      expect(off.pageSpread, PageSpread.single);
       expect(
-        () => PaperSettings.fromJson({...json, 'nightPages': 1}),
+        () => PaperSettings.fromJson({...beta5, 'nightPages': 1}),
         throwsA(isA<LibraryFormatException>()),
       );
     });
@@ -196,8 +169,8 @@ void main() {
     }
     for (final key in [
       'editPages',
-      'nightPages',
-      'twoPages',
+      'darkPages',
+      'pageDisplay',
       'pageOf',
       'deviceSortModified',
       'favoritesOnly',

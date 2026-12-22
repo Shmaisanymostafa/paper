@@ -3,7 +3,7 @@
 #
 # One PDFium for the whole app (Windows).
 #
-# pdfrx 2.12.0 (via pdfium_dart 0.4.1) bundles PDFium chromium/8125 as pdfium.dll.
+# pdfrx 3.8.1 (via pdfium_dart 0.4.5) bundles PDFium chromium/8125 as pdfium.dll.
 # The printing 5.15.1 plugin downloads its own PDFium (default chromium/5200)
 # and bundles it under the same file name into the same folder, so one copy
 # silently overwrote the other. Pinning the printing plugin to pdfrx's release

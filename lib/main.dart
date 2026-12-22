@@ -16,6 +16,7 @@ import 'data/offline_policy.dart';
 import 'domain/library.dart';
 import 'services/device_pdfs.dart';
 import 'services/document_thumbnails.dart';
+import 'services/document_share.dart';
 import 'ui/library_screen.dart';
 import 'ui/strings.dart';
 import 'ui/theme.dart';
@@ -39,6 +40,16 @@ Future<void> main() async {
   runApp(const PaperBootstrap());
 }
 
+/// First supported language in the device's own order of preference.
+String preferredLanguage(Iterable<Locale> locales) {
+  for (final locale in locales) {
+    if (const ['en', 'ar'].contains(locale.languageCode)) {
+      return locale.languageCode;
+    }
+  }
+  return 'en';
+}
+
 class PaperBootstrap extends StatefulWidget {
   const PaperBootstrap({super.key});
   @override
@@ -55,7 +66,13 @@ class _PaperBootstrapState extends State<PaperBootstrap> {
 
   Future<LibraryRepository> _open() async {
     final support = await getApplicationSupportDirectory();
-    return LibraryRepository(Directory(p.join(support.path, 'paper-library')));
+    unawaited(DocumentShare().removeStaleCopies());
+    return LibraryRepository(
+      Directory(p.join(support.path, 'paper-library')),
+      defaultLanguage: preferredLanguage(
+        WidgetsBinding.instance.platformDispatcher.locales,
+      ),
+    );
   }
 
   @override
@@ -114,7 +131,9 @@ class PaperApp extends StatefulWidget {
 }
 
 class _PaperAppState extends State<PaperApp> {
-  PaperSettings _settings = const PaperSettings();
+  late PaperSettings _settings = PaperSettings(
+    language: widget.repository.defaultLanguage,
+  );
   bool _ready = false;
   @override
   void initState() {

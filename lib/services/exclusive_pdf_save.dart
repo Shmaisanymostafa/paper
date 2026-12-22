@@ -15,11 +15,13 @@ class ExclusivePdfSave {
     required Uint8List bytes,
     required Directory libraryRoot,
     Future<void> Function()? beforePublish,
+    Future<Directory> Function(Directory parent)? createStaging,
   }) => ExclusiveFileSave.save(
     path: path,
     bytes: bytes,
     libraryRoot: libraryRoot,
     extension: '.pdf',
     beforePublish: beforePublish,
+    createStaging: createStaging,
   );
 }

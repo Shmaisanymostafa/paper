@@ -12,7 +12,7 @@ Signing/notarization must not be claimed when absent.
 - [ ] Select the exact source commit, version/build number and target platforms.
 - [ ] Start from a clean checkout; inspect staged/untracked files for private
       documents, library folders, logs, personal paths, credentials and signing material.
-- [ ] Use the recorded SDK (Flutter 3.47.6 / Dart 3.13.5) and resolve the committed
+- [ ] Use the recorded SDK (Flutter 3.50.3) and resolve the committed
       lock with `flutter pub get --enforce-lockfile`.
 - [ ] Run `python3 tool/check.py` and record pass/fail/skip counts. It discovers
       Python tests, audits source, verifies notices, checks formatting, analyzes
@@ -26,7 +26,7 @@ Signing/notarization must not be claimed when absent.
 
 GitHub Actions ([check.yml](../.github/workflows/check.yml)) runs the same
 `tool/check.py` plus unsigned Linux, Windows, macOS and Android debug builds on
-pull requests and `main`. It never signs, uploads or publishes. A green run is
+pull requests and `main`, approved by the owner on 2026-12-21. It never signs, uploads or publishes. A green run is
 a build check, not native acceptance; still record local results.
 
 ## Native platform gates
@@ -92,7 +92,15 @@ target is a build check, not a claim of support for every Android architecture.
 Release builds never fall back to the public debug keystore. Without a local
 `android/key.properties`, ordinary release builds stop with an actionable error. Copy
 `android/key.properties.example` to the ignored `android/key.properties` to
-configure your own key and all four values. `storeFile` is absolute or relative
+configure your own key and all four values. Create the key once and back it up
+with its passwords outside this repository; losing them can prevent updates:
+
+```bash
+keytool -genkey -v -keystore ~/cave-paper.jks -keyalg RSA -keysize 4096 \
+  -validity 10000 -alias cave-paper
+```
+
+ `storeFile` is absolute or relative
 to `android/`; use forward slashes in Windows paths. Incomplete configuration
 fails instead of silently changing keys. Keep keys and passwords out of Git.
 

@@ -120,6 +120,16 @@ class ToolingTests(unittest.TestCase):
                                                 'android.permission.MANAGE_EXTERNAL_STORAGE'})
         self.assertEqual(permissions['android.permission.READ_EXTERNAL_STORAGE'].get(android + 'maxSdkVersion'), '29')
 
+    def test_android_never_backs_up_documents_to_the_cloud(self):
+        source = HERE.parent / 'android/app/src/main'
+        android = '{http://schemas.android.com/apk/res/android}'
+        app = ET.parse(source / 'AndroidManifest.xml').getroot().find('application')
+        self.assertEqual(app.get(android + 'allowBackup'), 'false')
+        self.assertEqual(app.get(android + 'dataExtractionRules'), '@xml/data_extraction_rules')
+        rules = ET.parse(source / 'res/xml/data_extraction_rules.xml').getroot()
+        excluded = {e.get('domain') for e in rules.findall('cloud-backup/exclude') if e.get('path') == '.'}
+        self.assertEqual(excluded, {'root', 'file', 'database', 'sharedpref', 'external'})
+
     def test_ios_open_in_is_pdf_viewer_not_forced_owner(self):
         plist = plistlib.loads((HERE.parent / 'ios/Runner/Info.plist').read_bytes())
         self.assertFalse(plist['FlutterDeepLinkingEnabled'])

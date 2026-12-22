@@ -12,6 +12,12 @@ clipboard history may read that copied content. PDFs can contain sensitive text,
 malformed content and external links: keep the native renderer current. The app
 does not launch external links or expose JavaScript controls.
 
+On Android the app opts out of cloud backup. Direct transfer to a new phone
+can still copy the library. On iOS and macOS, the system's own backups can
+include it. **Share PDF** leaves a copy in the system cache so the receiving app
+can read it; Cave Paper deletes copies older than 24 hours at the next start or
+share.
+
 This is not an encrypted vault. OS backups or a cloud-synced OS data directory
 can copy local files independently of the app. Remove from library removes the
 managed document and its active metadata, not the original picked file, OS

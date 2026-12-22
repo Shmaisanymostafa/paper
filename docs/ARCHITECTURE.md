@@ -34,6 +34,11 @@ reader instead of falling back and overwriting newer data. A damaged generation
 can fall back to an older valid one with a visible warning; this can lose the
 last mutation, so users should back up the data directory.
 
+The last page and last-opened time are kept in `positions.json`, replaced
+atomically on each change, so turning pages does not use up the three recovery
+generations. Its values override those in the snapshot. A missing or damaged
+file falls back to the snapshot's position and never blocks the library.
+
 Filesystem renames and flushes improve crash tolerance but are not proof of
 power-loss durability on every filesystem. OS locks are advisory, not a defense
 against another app running as the same user. Network/shared-folder library
@@ -54,13 +59,21 @@ rotation-aware conversion. Export is JSON containing the exact PDF fingerprint,
 bookmarks and annotations. Import rejects different PDFs, bad geometry,
 out-of-range pages, oversized payloads and conflicting IDs, and merges identical
 retries without duplicates. No annotation is embedded, flattened or written into
-the source PDF. Highlights do not hide or redact underlying text.
+the source PDF.
+
+`PdfAnnotationWriter` writes them into a separate PDF as standard Highlight, Ink
+and Text annotations through PDFium. It saves incrementally, so the original
+bytes come first unchanged and the rest of the document is kept. It refuses
+encrypted files and files over 64 MiB, and reopens the result. The copy goes into
+the library or, on macOS/Linux, to a new file. Bookmarks are not included. Highlights do not hide or redact underlying text.
 
 On macOS/Linux, annotation JSON and page-copy PDFs use the same exclusive
 publisher: it resolves the destination parent, rejects library paths, fully
 writes a private staged file, then uses POSIX `link()` to publish a new name
 without replacing files, symlinks or hardlinks. The destination is never opened
-for writing. Windows/mobile annotation export uses an explicit clipboard dialog
+for writing. Where the macOS sandbox refuses a staging folder beside the
+chosen file, the new name is created exclusively and written directly: still
+never a replacement, but not atomic. Windows/mobile annotation export uses an explicit clipboard dialog
 until no-replace native publication is qualified there. Private staging and
 ancestor directories are not a boundary against a hostile same-user process;
 full power-loss durability is not claimed.
@@ -74,17 +87,24 @@ already handed-off files remain for OS consumers.
 Desktop has a library rail and a reader tool panel. Narrow screens use a drawer
 and bottom-sheet tools. Material localization and app strings follow English or
 Arabic; PDFs retain their own layout and text direction. System/light/dark UI
-does not invert or change document colors. IBM Plex is locally bundled. PDF font
+does not invert or change document colors; **Dark pages** is a separate display
+choice that recolors rendering only. Two-page view shows page 1 alone as a cover. IBM Plex is locally bundled. PDF font
 substitution may differ from the authoring app and requires document testing.
 
 ## Extension points
 
-Form writing and standard embedded annotations require a separate
+Form writing requires a separate
 document-editing adapter and genuine round-trip tests. Do not implement those by
 painting a Flutter overlay and calling the PDF saved. OCR, signed-PDF handling,
 content redaction and digital signatures remain separate milestones. Native
 file-opening adapters and limited system printing exist in source and require
 platform acceptance. No account/backend is needed for these capabilities.
+
+## Several PDFs from the system
+
+A PDF opened from the system appears above any open reader; going back returns
+to the earlier one. A reader reloads its notes and bookmarks when the one above
+closes, because both can show the same document.
 
 ## Page-copy editing foundation
 

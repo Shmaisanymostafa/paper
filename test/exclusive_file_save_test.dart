@@ -50,6 +50,29 @@ void main() {
     );
   }, skip: !ExclusiveFileSave.supported);
 
+  test('JSON is saved when the sandbox refuses a staging folder', () async {
+    Future<void> saveSandboxed(String path) => ExclusiveFileSave.save(
+      path: path,
+      bytes: bytes,
+      libraryRoot: library,
+      extension: '.json',
+      createStaging: (parent) => throw FileSystemException(
+        'Creation failed',
+        parent.path,
+        const OSError('Operation not permitted', 1),
+      ),
+    );
+    final target = File('${temporary.path}/notes.json');
+    await saveSandboxed(target.path);
+    expect(await target.readAsBytes(), bytes);
+    await target.writeAsString('mine');
+    await expectLater(
+      saveSandboxed(target.path),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await target.readAsString(), 'mine');
+  }, skip: !ExclusiveFileSave.supported);
+
   for (final concurrent in [false, true]) {
     for (final kind in ['file', 'symlink', 'hardlink']) {
       test(

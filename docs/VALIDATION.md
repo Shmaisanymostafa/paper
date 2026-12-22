@@ -1,4 +1,10 @@
-# Validation status - 2026-11-12
+# Validation status
+
+The sections below are a dated history; later entries supersede earlier ones.
+Current results are the GitHub Actions checks on each pull request. They do not
+cover signing, installation, real devices or the macOS save panel.
+
+## 2026-11-12
 
 The [2026-11-18 release-readiness review](RELEASE_READINESS.md) records the most
 recent aggregate checks and native build results. The sections below preserve

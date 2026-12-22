@@ -64,8 +64,8 @@ PDF viewer automatically.**
 
 For an Android “App not installed” error, see [installation checks](ANDROID_INSTALL.md).
 
-Requirements are selected from pdfrx 2.12.0: **Flutter >=3.47, Dart >=3.13**.
-The tested SDK is **Flutter 3.47.6 stable / Dart 3.13.5**.
+Requirements are selected from pdfrx 3.8.1: **Flutter >=3.50, Dart >=3.14**.
+The tested SDK is **Flutter 3.50.3 stable / Dart 3.14.3**.
 Repository tooling requires Git and Python 3.9+; on Windows, use `py -3` in
 place of `python3` if that is how Python is installed.
 Native PDFium requires a C toolchain. iOS needs Xcode on macOS; Windows needs

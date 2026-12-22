@@ -14,6 +14,8 @@ import 'package:pdfrx/pdfrx.dart';
 import '../data/library_repository.dart';
 import '../domain/library.dart';
 import '../domain/note_changes.dart';
+import '../domain/page_display.dart';
+import '../services/exclusive_pdf_save.dart';
 import '../services/document_share.dart';
 import '../services/pdf_annotation_reader.dart';
 import '../services/pdf_annotation_writer.dart';
@@ -25,7 +27,7 @@ import 'page_navigation.dart';
 import 'page_copy_dialog.dart';
 import 'page_editor_screen.dart';
 import '../domain/page_edit.dart';
-import 'spread_layout.dart';
+import 'page_display_dialog.dart';
 import 'reader_focus_frame.dart';
 import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
@@ -38,11 +40,15 @@ class ReaderScreen extends StatefulWidget {
     required this.repository,
     required this.document,
     required this.strings,
+    this.readerClosed,
     super.key,
   });
   final LibraryRepository repository;
   final PaperDocument document;
   final PaperStrings strings;
+
+  /// Fires when another reader closes; it may have changed this document.
+  final Listenable? readerClosed;
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
@@ -54,6 +60,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   bool _sharing = false, _printing = false, _copyingPages = false;
   bool _savingHighlights = false;
   int _pinnedTools = 0;
+  PageDisplay _display = (spread: PageSpread.single, darkPages: false);
   bool _pinsReady = false, _customizing = false, _focusMode = false;
   bool _encrypted = true, _allowsPrinting = false, _uniformPages = false;
   double _printWidth = 0, _printHeight = 0;
@@ -73,7 +80,6 @@ class _ReaderScreenState extends State<ReaderScreen>
   int _page = 1, _pageCount = 0, _reload = 0, _tab = 0, _selectionVersion = 0;
   bool _panelVisible = true, _saving = false, _closing = false;
   bool _panelChangedLocally = false;
-  bool _nightPages = false, _twoPages = false;
   bool _drawing = false;
   int _penColor = defaultPenColor, _highlightColor = defaultHighlightColor;
   // Page -> the drawing note strokes on that page are added to while drawing.
@@ -91,6 +97,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _document = widget.document;
     _page = _document.lastPage;
     WidgetsBinding.instance.addObserver(this);
+    widget.readerClosed?.addListener(_reloadDocument);
     unawaited(_loadPins());
   }
 
@@ -99,15 +106,20 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (mounted) {
       setState(() {
         _pinnedTools = state.settings.pinnedTools;
-        _nightPages = state.settings.nightPages;
-        _twoPages = state.settings.twoPages;
         _penColor = state.settings.penColor;
         _highlightColor = state.settings.highlightColor;
+        _display = (
+          spread: state.settings.pageSpread,
+          darkPages: state.settings.darkPages,
+        );
         if (!_panelChangedLocally) {
           _panelVisible = state.settings.readerPanelVisible;
         }
         _pinsReady = true;
       });
+      if (_pageCount > 0 && _display.spread != PageSpread.single) {
+        _fitAfterLayout(_page);
+      }
     }
   });
 
@@ -203,10 +215,6 @@ class _ReaderScreenState extends State<ReaderScreen>
     switch (value) {
       case 'focus':
         setState(() => _focusMode = true);
-      case 'night':
-        _setReaderView(night: !_nightPages);
-      case 'spread':
-        _setReaderView(spread: !_twoPages);
       case 'editPages':
         unawaited(_editPages());
       case 'copyPages':
@@ -217,6 +225,8 @@ class _ReaderScreenState extends State<ReaderScreen>
         _setDrawing(true);
       case 'highlightColor':
         unawaited(_chooseHighlightColor());
+      case 'display':
+        unawaited(_changeDisplay());
       case 'customize':
         unawaited(_customizeToolbar());
       case 'note':
@@ -265,6 +275,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.readerClosed?.removeListener(_reloadDocument);
     _pageTimer?.cancel();
     _searcher?.removeListener(_refreshSearch);
     _searcher?.dispose();
@@ -282,6 +293,17 @@ class _ReaderScreenState extends State<ReaderScreen>
       unawaited(_savePage());
     }
   }
+
+  void _reloadDocument() => unawaited(
+    _safely(() async {
+      final state = await widget.repository.load();
+      final document = state.find(_document.id);
+      if (document == null || !mounted) return;
+      setState(() => _document = document);
+      _panelChanges.value++;
+      if (_controller.isReady) _controller.invalidate();
+    }),
+  );
 
   void _refreshSearch() {
     if (mounted) {
@@ -325,10 +347,19 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  Future<void> _savePosition({int? page, DateTime? openedAt}) async {
+    final library = await widget.repository.savePosition(
+      _document.id,
+      page: page,
+      openedAt: openedAt,
+    );
+    if (mounted) setState(() => _document = library.find(_document.id)!);
+  }
+
   Future<void> _savePage() async {
     if (_pageCount == 0) return;
     final page = _page.clamp(1, _pageCount).toInt();
-    await _safely(() => _update((doc) => doc.copyWith(lastPage: page)));
+    await _safely(() => _savePosition(page: page));
   }
 
   Future<void> _ready(
@@ -355,15 +386,13 @@ class _ReaderScreenState extends State<ReaderScreen>
       _pageCount = document.pages.length;
       _page = _document.lastPage.clamp(1, max(1, _pageCount)).toInt();
     });
+    if (_display.spread != PageSpread.single) _fitAfterLayout(_page);
+    await _safely(() => _savePosition(openedAt: DateTime.now().toUtc()));
     final pages = document.pages.length;
-    await _safely(
-      () => _update(
-        (doc) => doc.copyWith(
-          lastOpenedAt: DateTime.now().toUtc(),
-          pageCount: pages >= 1 && pages <= 100000 ? pages : null,
-        ),
-      ),
-    );
+    // The count never changes for a fingerprint, so one snapshot stores it.
+    if (_document.pageCount != pages && pages >= 1 && pages <= 100000) {
+      await _safely(() => _update((doc) => doc.copyWith(pageCount: pages)));
+    }
     try {
       final outline = await document.loadOutline();
       if (mounted && version == _reload) setState(() => _outline = outline);
@@ -724,7 +753,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
     field.dispose();
     if (number != null && mounted && _controller.isReady) {
-      await _controller.goToPage(pageNumber: number);
+      await _showPage(number);
     }
   }
 
@@ -829,26 +858,6 @@ class _ReaderScreenState extends State<ReaderScreen>
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
-  }
-
-  void _setReaderView({bool? night, bool? spread}) {
-    setState(() {
-      _nightPages = night ?? _nightPages;
-      if (spread != null) {
-        _twoPages = spread;
-        // The viewer only re-lays pages out when it is rebuilt.
-        _reload++;
-        _pageCount = 0;
-      }
-    });
-    unawaited(
-      _safely(() async {
-        await widget.repository.setReaderView(
-          nightPages: night,
-          twoPages: spread,
-        );
-      }),
-    );
   }
 
   Future<void> _editPages() async {
@@ -1005,7 +1014,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     });
   }
 
-  /// Saves a new library copy with the notes written into the PDF.
+  /// Saves a copy with the notes written into the PDF: in the library or, where
+  /// Save As can refuse to replace files, as a new file.
   Future<void> _saveWithHighlights() async {
     if (_savingHighlights || _pageCount == 0 || _encrypted) return;
     if (_document.notes.isEmpty) {
@@ -1014,12 +1024,55 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
     setState(() => _savingHighlights = true);
     try {
-      await PdfAnnotationWriter().saveToLibrary(
-        repository: widget.repository,
-        document: _document,
-        title: editedTitle(_document.title, s['highlightedSuffix']),
+      final toFile = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(s['saveWithHighlights']),
+          content: SingleChildScrollView(child: Text(s['highlightsDetail'])),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s['cancel']),
+            ),
+            if (ExclusivePdfSave.supported)
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s['saveCopy']),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(s['highlightsToLibrary']),
+            ),
+          ],
+        ),
       );
-      _message('highlightsSaved');
+      if (toFile == null || !mounted) return;
+      final document = _document;
+      final title = editedTitle(document.title, s['highlightedSuffix']);
+      if (!toFile) {
+        await PdfAnnotationWriter().saveToLibrary(
+          repository: widget.repository,
+          document: document,
+          title: title,
+        );
+        _message('highlightsSaved');
+        return;
+      }
+      final target = await fs.getSaveLocation(
+        suggestedName: '${DocumentShare.safeName(title)}.pdf',
+      );
+      if (target == null || !mounted) return;
+      final bytes = await PdfAnnotationWriter().build(
+        repository: widget.repository,
+        document: document,
+      );
+      if (!mounted) return;
+      await PageCopy.saveNewFile(
+        path: target.path,
+        bytes: bytes,
+        libraryRoot: widget.repository.root,
+      );
+      _message('copyPagesDone');
     } catch (_) {
       _message('highlightsError');
     } finally {
@@ -1058,6 +1111,69 @@ class _ReaderScreenState extends State<ReaderScreen>
     } finally {
       if (mounted) setState(() => _copyingPages = false);
     }
+  }
+
+  Future<void> _changeDisplay() async {
+    final next = await showDialog<PageDisplay>(
+      context: context,
+      builder: (_) => PageDisplayDialog(initial: _display, strings: s),
+    );
+    if (next == null || !mounted || next == _display) return;
+    final relayout = next.spread != _display.spread;
+    setState(() => _display = next);
+    _panelChanges.value++;
+    if (relayout) _fitAfterLayout(_page);
+    await _safely(
+      () => widget.repository.setPageDisplay(
+        spread: next.spread,
+        darkPages: next.darkPages,
+      ),
+    );
+  }
+
+  /// Moves to [page]. In two-page view the whole pair is shown, because going
+  /// to the page alone would zoom in until its neighbor is off screen.
+  Future<void> _showPage(
+    int page, {
+    bool refit = false,
+    PdfPageAnchor? anchor,
+  }) async {
+    if (!_controller.isReady) return;
+    if (_display.spread == PageSpread.single && !refit) {
+      return _controller.goToPage(pageNumber: page, anchor: anchor);
+    }
+    final layout = _controller.layout;
+    final index = layout.spreadIndexOf(page);
+    final bounds = index < 0
+        ? layout.pageLayouts[page - 1]
+        : layout.spreadBounds[index];
+    // The full width keeps one zoom level for the cover and every pair.
+    await _controller.goToArea(
+      rect: Rect.fromLTWH(
+        0,
+        bounds.top - layout.margin,
+        layout.documentSize.width,
+        bounds.height + 2 * layout.margin,
+      ),
+      anchor: anchor ?? PdfPageAnchor.top,
+    );
+  }
+
+  /// The zoom that suited the previous arrangement does not fit the new one.
+  void _fitAfterLayout(int page) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showPage(page, refit: true));
+      });
+
+  VoidCallback? _turnPage({required bool forward}) {
+    final target = adjacentPage(
+      _page,
+      forward: forward,
+      pageCount: _pageCount,
+      spread: _display.spread,
+    );
+    if (target == null) return null;
+    return () => unawaited(_showPage(target));
   }
 
   Future<void> _export() => _safely(() async {
@@ -1243,8 +1359,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                             ListTile(
                               leading: const Icon(Icons.bookmark),
                               title: Text('${s['page']} $page'),
-                              onTap: () =>
-                                  _controller.goToPage(pageNumber: page),
+                              onTap: () => _showPage(page),
                               trailing: IconButton(
                                 tooltip: s['unbookmark'],
                                 icon: const Icon(Icons.close),
@@ -1296,9 +1411,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                       document: _controller.document,
                       pageNumber: page,
                       maximumDpi: 72,
+                      darkMode: _display.darkPages
+                          ? const PdfDarkModeSettings()
+                          : null,
                     ),
-                    onSelected: (page) =>
-                        unawaited(_controller.goToPage(pageNumber: page)),
+                    onSelected: (page) => unawaited(_showPage(page)),
                   )
                 else
                   _empty('opening'),
@@ -1333,7 +1450,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
     return ListView(
       children: [
-        for (final note in _document.notes)
+        for (final note in notesByPage(_document.notes))
           ListTile(
             isThreeLine: true,
             leading: _markIcon(
@@ -1352,7 +1469,7 @@ class _ReaderScreenState extends State<ReaderScreen>
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
-            onTap: () => _controller.goToPage(pageNumber: note.page),
+            onTap: () => _showPage(note.page),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1401,7 +1518,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
-              onTap: () => _controller.goToPage(pageNumber: item.page),
+              onTap: () => _showPage(item.page),
             ),
         ],
       ],
@@ -1475,16 +1592,6 @@ class _ReaderScreenState extends State<ReaderScreen>
     ],
   );
 
-  /// Night pages: inverts the rendered pages (white paper becomes dark, text
-  /// becomes light) and rotates hues back so photos keep familiar colours.
-  /// Only the display changes; the PDF is untouched.
-  Widget _nightFilter(Widget viewer) => _nightPages
-      ? ColorFiltered(
-          colorFilter: const ColorFilter.matrix(nightPageMatrix),
-          child: viewer,
-        )
-      : viewer;
-
   @override
   Widget build(BuildContext context) {
     final ready = _pageCount > 0;
@@ -1494,10 +1601,8 @@ class _ReaderScreenState extends State<ReaderScreen>
       page: _page,
       pageCount: _pageCount,
       strings: s,
-      onPrevious: ready
-          ? () => _controller.goToPage(pageNumber: _page - 1)
-          : null,
-      onNext: ready ? () => _controller.goToPage(pageNumber: _page + 1) : null,
+      onPrevious: _turnPage(forward: false),
+      onNext: _turnPage(forward: true),
       onChoose: ready ? _goTo : null,
     );
     return PopScope(
@@ -1617,24 +1722,13 @@ class _ReaderScreenState extends State<ReaderScreen>
                         ),
                         const PopupMenuDivider(),
                         PopupMenuItem(
-                          value: 'night',
+                          value: 'display',
+                          enabled: _pinsReady,
                           child: _toolLabel(
-                            _nightPages
-                                ? Icons.light_mode_outlined
-                                : Icons.dark_mode_outlined,
-                            _nightPages ? 'normalPages' : 'nightPages',
+                            Icons.auto_stories_outlined,
+                            'pageDisplay',
                           ),
                         ),
-                        if (wide)
-                          PopupMenuItem(
-                            value: 'spread',
-                            child: _toolLabel(
-                              _twoPages
-                                  ? Icons.article_outlined
-                                  : Icons.menu_book_outlined,
-                              _twoPages ? 'onePage' : 'twoPages',
-                            ),
-                          ),
                         PopupMenuItem(
                           value: 'focus',
                           child: _toolLabel(
@@ -1671,106 +1765,103 @@ class _ReaderScreenState extends State<ReaderScreen>
                     if (wide && _panelVisible && !_focusMode)
                       const VerticalDivider(width: 1),
                     Expanded(
-                      child: _nightFilter(
-                        PdfViewer.file(
-                          widget.repository.documentFile(_document.id).path,
-                          key: ValueKey('${_document.id}-$_reload'),
-                          controller: _controller,
-                          initialPageNumber: _page,
-                          passwordProvider: _password,
-                          params: PdfViewerParams(
-                            onViewerReady: _ready,
-                            // While drawing, one finger draws; two still zoom.
-                            panEnabled: !_drawing,
-                            pageOverlaysBuilder: _drawing
-                                ? (context, pageRect, page) => [
-                                    InkPageOverlay(
-                                      page: page,
-                                      color: _penColor,
-                                      onStroke: (points) => unawaited(
-                                        _addStroke(page.pageNumber, points),
-                                      ),
-                                    ),
-                                  ]
-                                : null,
-                            layoutPages: wide && _twoPages
-                                ? spreadLayout(rtl: s.isArabic)
-                                : null,
-                            customizeContextMenuItems: (params, items) =>
-                                appendSelectionActions(
-                                  items,
-                                  enabled:
-                                      params.isTextSelectionEnabled &&
-                                      params
-                                          .textSelectionDelegate
-                                          .isCopyAllowed &&
-                                      params
-                                          .textSelectionDelegate
-                                          .hasSelectedText,
-                                  highlightLabel: s['selectionLocalHighlight'],
-                                  noteLabel: s['selectionLocalNote'],
-                                  onHighlight: () => unawaited(
-                                    _annotateSelection(params, highlight: true),
-                                  ),
-                                  onNote: () => unawaited(
-                                    _annotateSelection(
-                                      params,
-                                      highlight: false,
+                      child: PdfViewer.file(
+                        widget.repository.documentFile(_document.id).path,
+                        key: ValueKey('${_document.id}-$_reload'),
+                        controller: _controller,
+                        initialPageNumber: _page,
+                        passwordProvider: _password,
+                        params: PdfViewerParams(
+                          onViewerReady: _ready,
+                          // While drawing, one finger draws; two still zoom.
+                          panEnabled: !_drawing,
+                          pageOverlaysBuilder: _drawing
+                              ? (context, pageRect, page) => [
+                                  InkPageOverlay(
+                                    page: page,
+                                    color: _penColor,
+                                    onStroke: (points) => unawaited(
+                                      _addStroke(page.pageNumber, points),
                                     ),
                                   ),
+                                ]
+                              : null,
+                          layoutStrategy: switch (_display.spread) {
+                            PageSpread.single => const SequentialPagesLayout(),
+                            PageSpread.facing => const FacingPagesLayout(),
+                            PageSpread.facingRightToLeft =>
+                              const FacingPagesLayout(rightToLeft: true),
+                          },
+                          darkMode: _display.darkPages
+                              ? const PdfDarkModeSettings()
+                              : null,
+                          customizeContextMenuItems: (params, items) =>
+                              appendSelectionActions(
+                                items,
+                                enabled:
+                                    params.isTextSelectionEnabled &&
+                                    params
+                                        .textSelectionDelegate
+                                        .isCopyAllowed &&
+                                    params
+                                        .textSelectionDelegate
+                                        .hasSelectedText,
+                                highlightLabel: s['selectionLocalHighlight'],
+                                noteLabel: s['selectionLocalNote'],
+                                onHighlight: () => unawaited(
+                                  _annotateSelection(params, highlight: true),
                                 ),
-                            onPageChanged: _pageChanged,
-                            // Night pages invert the whole viewer, so a light
-                            // background ends up dark on screen.
-                            backgroundColor: _nightPages
-                                ? const Color(0xFFDCE6E8)
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                            linkHandlerParams: PdfLinkHandlerParams(
-                              onLinkTap: (link) => unawaited(_link(link)),
-                              customPainter: paintRealLinks,
-                            ),
-                            textSelectionParams: PdfTextSelectionParams(
-                              enabled: !_drawing,
-                              onTextSelectionChange: (selection) async {
-                                final version = ++_selectionVersion;
-                                final ranges = await selection
-                                    .getSelectedTextRanges();
-                                if (mounted && version == _selectionVersion) {
-                                  _selection = ranges;
-                                }
-                              },
-                            ),
-                            pagePaintCallbacks: [
-                              if (_searcher != null)
-                                _searcher!.pageTextMatchPaintCallback,
-                              _paintNotes,
-                            ],
-                            errorBannerBuilder: (context, error, stack, ref) =>
-                                Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          s['loadFailed'],
-                                          textAlign: TextAlign.center,
-                                        ),
-                                        const SizedBox(height: 16),
-                                        FilledButton(
-                                          onPressed: () => setState(() {
-                                            _pageCount = 0;
-                                            _reload++;
-                                          }),
-                                          child: Text(s['retry']),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                onNote: () => unawaited(
+                                  _annotateSelection(params, highlight: false),
                                 ),
+                              ),
+                          onPageChanged: _pageChanged,
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          linkHandlerParams: PdfLinkHandlerParams(
+                            onLinkTap: (link) => unawaited(_link(link)),
+                            customPainter: paintRealLinks,
                           ),
+                          textSelectionParams: PdfTextSelectionParams(
+                            enabled: !_drawing,
+                            onTextSelectionChange: (selection) async {
+                              final version = ++_selectionVersion;
+                              final ranges = await selection
+                                  .getSelectedTextRanges();
+                              if (mounted && version == _selectionVersion) {
+                                _selection = ranges;
+                              }
+                            },
+                          ),
+                          pagePaintCallbacks: [
+                            if (_searcher != null)
+                              _searcher!.pageTextMatchPaintCallback,
+                            _paintNotes,
+                          ],
+                          errorBannerBuilder: (context, error, stack, ref) =>
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        s['loadFailed'],
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      FilledButton(
+                                        onPressed: () => setState(() {
+                                          _pageCount = 0;
+                                          _reload++;
+                                        }),
+                                        child: Text(s['retry']),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                         ),
                       ),
                     ),
@@ -1839,8 +1930,8 @@ class _ReaderScreenState extends State<ReaderScreen>
                               IconButton(
                                 tooltip: s['fit'],
                                 onPressed: ready
-                                    ? () => _controller.goToPage(
-                                        pageNumber: _page,
+                                    ? () => _showPage(
+                                        _page,
                                         anchor: PdfPageAnchor.all,
                                       )
                                     : null,
@@ -1885,15 +1976,6 @@ void paintRealLinks(
     }
   }
 }
-
-/// Colour inversion followed by a 180° hue rotation: light and dark swap but
-/// reds stay red and blues stay blue.
-const nightPageMatrix = <double>[
-  0.574, -1.43, -0.144, 0, 255, //
-  -0.426, -0.43, -0.144, 0, 255, //
-  -0.426, -1.43, 0.856, 0, 255, //
-  0, 0, 0, 1, 0, //
-];
 
 String _noteId() =>
     '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';

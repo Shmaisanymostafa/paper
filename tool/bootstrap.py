@@ -62,7 +62,7 @@ def configure_platform(path: Path) -> None:
 
 def main() -> None:
     if shutil.which('flutter') is None:
-        raise SystemExit('Flutter >=3.47 (Dart >=3.13) is required. No files changed.')
+        raise SystemExit('Flutter >=3.50 (Dart >=3.14) is required. No files changed.')
     if any((ROOT / p).exists() for p in PLATFORMS):
         raise SystemExit('Native folders already exist; refusing to overwrite them. Review changes manually.')
     with tempfile.TemporaryDirectory(prefix='paper-runners-') as temporary:

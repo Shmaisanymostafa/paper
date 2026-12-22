@@ -1,8 +1,5 @@
 # Copyright (c) 2026 Cave. See AUTHORS.md.
 # SPDX-License-Identifier: MIT
-#
-# Source checks plus native build checks. GitHub Actions is free for public
-# repositories; nothing here signs, uploads, publishes or deploys anything.
 name: Check
 
 on:
@@ -15,88 +12,99 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  FLUTTER_VERSION: 3.47.6
+  FLUTTER_VERSION: 3.50.3
 
+defaults:
+  run:
+    shell: bash
+
+# These jobs build and test only. Nothing is signed, uploaded or released.
 jobs:
-  check:
-    name: Tests, analysis and notices
-    runs-on: ubuntu-latest
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tests and Linux app
+            os: ubuntu-latest
+            target: linux
+          - name: macOS app
+            os: macos-latest
+            target: macos
+          - name: Windows app
+            os: windows-latest
+            target: windows
+          - name: Android app
+            os: ubuntu-latest
+            target: android
+          - name: iOS simulator app
+            os: macos-latest
+            target: ios
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: python3 tool/check.py
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" \
+            https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Resolve locked packages
+        run: flutter pub get --enforce-lockfile
 
-  build-linux:
-    name: Linux release build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
+      - name: Install Linux build tools
+        if: matrix.target == 'linux'
+        run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      # The install step fails if the bundled PDFium is not the pinned build.
-      - run: flutter build linux --release --no-pub
-      - run: sha256sum build/linux/x64/release/bundle/lib/libpdfium.so
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - name: Analyze and test
+        if: matrix.target == 'linux'
+        run: python3 tool/check.py
+      - name: Test copies and permissions with the real PDF engine
+        if: matrix.target == 'linux'
+        run: |
+          PDFIUM_PATH="$PWD/build/native_assets/linux/libpdfium.so" flutter test --no-pub \
+            test/*_native_test.dart
+      - name: Build and run on Linux
+        if: matrix.target == 'linux'
+        run: |
+          flutter build linux --release
+          for file in integration_test/*_test.dart; do
+            xvfb-run -a flutter test "$file" -d linux
+          done
 
-  build-windows:
-    name: Windows release build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      # The install step fails if the bundled PDFium is not the pinned build.
-      - run: flutter build windows --release --no-pub
-      - run: Get-FileHash build/windows/x64/runner/Release/pdfium.dll -Algorithm SHA256
-        shell: pwsh
+      - name: Build and run on macOS
+        if: matrix.target == 'macos'
+        run: |
+          flutter build macos --release --build-name=0.1.0
+          for file in integration_test/*_test.dart; do
+            flutter test "$file" -d macos
+          done
 
-  build-macos:
-    name: macOS release build (unsigned)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter build macos --release --no-pub --build-name=0.1.0
+      - name: Build for Windows
+        if: matrix.target == 'windows'
+        run: flutter build windows --release
 
-  build-android:
-    name: Android debug build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Install Java
+        if: matrix.target == 'android'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      # Debug only: release builds need the maintainer's signing key, which
-      # is never stored in this repository or in CI.
-      - run: flutter build apk --debug --no-pub --target-platform=android-arm64
+          java-version: 17
+      # Debug only: release builds need the maintainer's signing key, which is
+      # never stored in this repository or in CI.
+      - name: Build Android debug app
+        if: matrix.target == 'android'
+        run: flutter build apk --debug --target-platform=android-arm64
+
+      - name: Build for the iOS simulator
+        if: matrix.target == 'ios'
+        run: flutter build ios --simulator --debug

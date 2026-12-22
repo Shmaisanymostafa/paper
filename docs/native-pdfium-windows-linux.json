@@ -3,7 +3,7 @@
   "version": "158.0.8125.0",
   "recordedOn": "2026-11-27",
   "consumers": [
-    "pdfium_dart 0.4.1 build hook (pdfrx 2.12.0), constant _pdfiumRelease",
+    "pdfium_dart 0.4.5 build hook (pdfrx 3.8.1), constant pdfiumRelease",
     "printing 5.15.1 Windows/Linux plugin, PDFIUM_VERSION pinned by windows/pdfium_pin.cmake and linux/pdfium_pin.cmake"
   ],
   "enforcement": "The runner install step fails unless the single bundled library equals binarySha256 for the target.",
