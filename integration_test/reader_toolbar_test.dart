@@ -66,6 +66,9 @@ void main() {
           final s = PaperStrings(language);
           await tester.tap(find.byType(PopupMenuButton<String>));
           await tester.pumpAndSettle();
+          // On a phone the menu is longer than the screen.
+          await tester.ensureVisible(find.text(s['toolbarCustomize']));
+          await tester.pumpAndSettle();
           await tester.tap(find.text(s['toolbarCustomize']));
           await tester.pumpAndSettle();
         }

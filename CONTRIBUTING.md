@@ -44,7 +44,7 @@ record your local results in the pull request.
 - For a dependency change, regenerate and review package notices, the lockfile
   and exact native artifacts. Read [Dependencies](docs/DEPENDENCIES.md).
 - Run `python3 tool/check.py`; use `--device macos` (or another available target)
-  for both real PDFium integration tests. These launch a test app; close or back
+  for the real PDFium integration tests. These launch a test app; close or back
   up any preview you need to preserve first. Native tests in `test/` require
   `PDFIUM_PATH` pointing to the audited library; absent prerequisites are skips,
   not passes. Record test counts, skips, OS and SDK.
