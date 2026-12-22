@@ -25,7 +25,7 @@ Regenerate notices only after an intentional dependency update and review the
 diff. See [current build/test evidence](RELEASE_READINESS.md) and the
 [third-party notice index](../THIRD_PARTY_NOTICES.md).
 
-## Initial component review
+## Component review
 
 Reviewed 2026-11-12 from primary package/upstream sources. This is an engineering
 inventory, not a claim that every resolved binary has been qualified.
@@ -44,7 +44,12 @@ inventory, not a claim that every resolved binary has been qualified.
 | printing 5.15.1 / pdf 3.13.1 | Apache-2.0 | Explicit system print dialog; package license texts collected. Windows/Linux PDFium pinned to pdfrx's chromium/8125 and hash-checked at install (printing UI hidden there); Apple uses system PDF rendering. |
 | share_plus 13.3.0 | BSD-3-Clause | Native user-initiated file sharing; source/license inspected, exact transitive notices collected; device acceptance pending |
 | path_provider 2.1.5 | BSD-3-Clause | Native app support directory, no web target |
-| crypto 3.0.7 / path 1.9.1 | BSD-3-Clause | Hashing and safe managed paths |
+| crypto 3.0.8 / path 1.9.1 | BSD-3-Clause | Hashing and safe managed paths. crypto moved from 3.0.7 for pdf_cos |
+| pdf_document / pdf_cos 16.6.0 | Apache-2.0 | Pure Dart; read and write PDF structure for editing, blackouts and AES-256. No network or native code used. Pinned exactly |
+| bidi 2.0.13 | MIT | Pure Dart; orders mixed Arabic and English text |
+| image 4.13.1 | MIT | Pure Dart; decodes and encodes JPEG/PNG |
+| image_picker 1.2.4 | BSD-3-Clause / Apache-2.0 | System camera and photo picker on Android/iOS; device acceptance pending |
+| Tesseract tessdata_fast `ara`, `eng` | Apache-2.0 | Data only, word lists removed by `tool/build_ocr_models.py`, which checks the source SHA-256. Tesseract's own code is not included |
 | IBM Plex Sans / Sans Arabic | SIL OFL 1.1 | Four unmodified TTF files and both license notices included |
 
 ## Version and offline findings

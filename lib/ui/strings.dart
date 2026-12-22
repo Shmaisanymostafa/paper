@@ -577,7 +577,7 @@ class PaperStrings {
     'searchableDone': 'الصفحات التي يمكن البحث فيها الآن: {count}.',
     'searchableSuffix': 'قابل للبحث',
     'scan': 'مسح ضوئي أو إضافة صور',
-    'scanTitle': 'ملف PDF جديد من صور',
+    'scanTitle': 'PDF من صور',
     'scanEmpty': 'أضف صوراً لأوراق أو أي صور أخرى. تصبح كل صورة صفحة.',
     'scanCamera': 'الكاميرا',
     'scanGallery': 'الصور',

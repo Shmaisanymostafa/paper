@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart' hide PdfRect;
@@ -207,22 +208,36 @@ class _MarkEditorScreenState extends State<MarkEditorScreen> {
     });
   }
 
-  /// A box of the wanted shape in the lower middle of the page, stepping down
-  /// so new things do not hide earlier ones.
+  /// A box of the wanted shape in the middle of the page, or below what was
+  /// already added there, so new things do not hide earlier ones.
   PageBox _place(double width, double height) {
     final page = _current;
     final w = math.min(width, page.width * 0.9);
     final h = height * w / width;
     final scale = h > page.height * 0.6 ? page.height * 0.6 / h : 1.0;
-    final step = _items.where((i) => i.mark.page == _page).length % 6 * 14.0;
-    return _inside(
-      PageBox(
-        (page.width - w * scale) / 2 + step,
-        page.height * 0.45 - h * scale / 2 + step,
-        w * scale,
-        h * scale,
-      ),
+    var box = PageBox(
+      (page.width - w * scale) / 2,
+      page.height * 0.45 - h * scale / 2,
+      w * scale,
+      h * scale,
     );
+    final others = [
+      for (final item in _items)
+        if (item.mark.page == _page && item.mark is! BlackoutMark)
+          item.mark.box,
+    ]..sort((a, b) => a.top.compareTo(b.top));
+    for (final other in others) {
+      if (box.left < other.right &&
+          other.left < box.right &&
+          box.top < other.bottom &&
+          other.top < box.bottom) {
+        box = box.moved(0, other.bottom + 8 - box.top);
+      }
+    }
+    // No room left: put it in the middle, on top.
+    return box.bottom <= page.height
+        ? box
+        : box.moved(0, page.height * 0.45 - h * scale / 2 - box.top);
   }
 
   /// Keeps at least a corner of [box] on the page.
@@ -699,6 +714,8 @@ class _MarkEditorScreenState extends State<MarkEditorScreen> {
           child: GestureDetector(
             key: const ValueKey('mark-page'),
             behavior: HitTestBehavior.opaque,
+            // An area starts where the finger went down.
+            dragStartBehavior: DragStartBehavior.down,
             onTap: () => setState(() => _selected = null),
             onPanStart: _mode == _Mode.blackout ? _startArea : null,
             onPanUpdate: _mode == _Mode.blackout
@@ -709,8 +726,8 @@ class _MarkEditorScreenState extends State<MarkEditorScreen> {
         ),
         if (_mode == _Mode.move)
           for (final field in _form)
-            for (final place in field.places)
-              if (place.page == _page) _fieldBox(field, place, scale),
+            for (final (i, place) in field.places.indexed)
+              if (place.page == _page) _fieldBox(field, i, place, scale),
         for (final item in here)
           if (item.mark is TextReplacement) _itemBox(item, scale),
         if (_mode == _Mode.changeText)
@@ -1004,7 +1021,12 @@ class _MarkEditorScreenState extends State<MarkEditorScreen> {
     );
   }
 
-  Widget _fieldBox(FormFieldInfo field, FormFieldPlace place, double scale) {
+  Widget _fieldBox(
+    FormFieldInfo field,
+    int index,
+    FormFieldPlace place,
+    double scale,
+  ) {
     final changed = _fields.containsKey(field.name);
     final value = _valueOf(field);
     final on = switch (field.kind) {
@@ -1039,7 +1061,7 @@ class _MarkEditorScreenState extends State<MarkEditorScreen> {
         label: field.label,
         value: toggle ? null : shown,
         child: GestureDetector(
-          key: ValueKey('field-${field.name}-${place.option ?? ''}'),
+          key: ValueKey('field-${field.name}-$index'),
           behavior: HitTestBehavior.opaque,
           onTap: _busy ? null : () => unawaited(_fill(field, place)),
           child: DecoratedBox(

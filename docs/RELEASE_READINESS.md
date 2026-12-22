@@ -196,7 +196,8 @@ rerun in this review, and the owner's existing preview was not launched/replaced
   and adopt reviewed pull requests. Add required status checks if hosted CI is
   explicitly enabled; avoid requiring a check that never runs.
 
-Follow [Release](RELEASE.md) for acceptance and publication. Full PDF text/image
-editing, OCR, secure redaction, form saving and digital signatures are outside
-this candidate. Local annotations are sidecars; they are embedded only into an
+Follow [Release](RELEASE.md) for acceptance and publication. Certificate-based digital
+signatures are outside this candidate. Editing, blackouts, scanning and text
+recognition were tested on Linux only and need device acceptance, including the
+camera on Android and iOS. Local annotations are sidecars; they are embedded only into an
 explicitly saved or shared new copy, never into the original.

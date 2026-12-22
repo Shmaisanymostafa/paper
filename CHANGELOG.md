@@ -6,6 +6,33 @@ by this repository review. `0.1.0-beta.5+5` is the current candidate version in
 
 ## Unreleased
 
+### Signing, editing, PDF tools and scanning — 2026-12-22
+
+Everything below works offline and saves a **new** document. The original PDF
+never changes. Password-protected PDFs and files over 64 MiB are refused.
+
+- **Edit and sign** (reader and library menus): put your signature, text or a
+  picture on any page, move and resize it, or repeat it on every page. A
+  signature is drawn, or taken from a photo of one on paper, and can be kept on
+  this device for next time. It is a picture of a signature, not a
+  certificate-based digital signature.
+- **Change text**: tap a line and type its replacement, in English or Arabic.
+  Text drawn in unusual ways cannot be changed, and long lines do not reflow.
+- **Fill in forms**: text, tick boxes, choices and lists. The form stays
+  editable. Scripts and calculations in a form do not run.
+- **Black out**: removes the text, pictures and drawing underneath, plus the
+  file's attachments, scripts and hidden details. A page that cannot be taken
+  apart safely becomes a picture.
+- **PDF tools**: page numbers (Western or Arabic digits), text watermark,
+  password (AES-256), smaller file, pages saved as JPEG or PNG, and **Read
+  scanned text**.
+- **Scan or add pictures**: makes a PDF from the camera (Android and iOS) or
+  from picture files. Finds the paper, straightens it, cleans it up, and can
+  read its text.
+- **Text recognition in Arabic and English** runs on the device with bundled
+  models. It makes mistakes, mostly on poor photos, tables and decorative text.
+- The sample PDF now has a form you can fill in.
+
 ### One codebase: December fixes on the release branch — 2026-12-22
 
 - A PDF opened from the system now appears at once, even while another is open.

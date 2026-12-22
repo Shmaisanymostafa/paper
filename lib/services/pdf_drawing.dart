@@ -53,16 +53,47 @@ class TextShaper {
     final arabic = _arabicLetters.hasMatch(text);
     final font = _fonts[(arabic ? 2 : 0) + (bold ? 1 : 0)];
     final clean = text.replaceAll('\t', '    ');
-    final shaped = arabic
-        ? String.fromCharCodes(
-            bidi.logicalToVisual(clean).where((c) => c != 0xFFFF),
-          )
-        : clean;
+    final shaped = arabic ? _joined(clean, font) : clean;
     if (!shaped.runes.every((r) => r == 0x20 || font.glyphForRune(r) != 0)) {
       throw const UnsupportedTextException();
     }
     return _Run(font, shaped, font.measure(shaped, size));
   }
+
+  /// Joins Arabic letters and puts them in the order they are drawn.
+  static String _joined(String text, PdfEmbeddedFont font) {
+    // The bidi package fails when a text starts with a character that it
+    // splits up, such as "…" or "ﻻ". A neutral first character, taken out
+    // again, avoids that and does not change the order.
+    const guard = 0xFFFC, none = 0xFFFF;
+    final List<int> visual;
+    try {
+      visual = bidi.logicalToVisual(
+        String.fromCharCode(guard) + text.replaceAll('\uFFFC', ''),
+      );
+    } on RangeError {
+      throw const UnsupportedTextException();
+    }
+    return String.fromCharCodes([
+      for (final c in visual)
+        if (c != guard && c != none)
+          // A shadda with a vowel, for fonts without a joined form of the two.
+          if (_vowelWithShadda[c] case final vowel?
+              when font.glyphForRune(c) == 0) ...[
+            0x0651,
+            vowel,
+          ] else
+            c,
+    ]);
+  }
+
+  static const _vowelWithShadda = {
+    0xFC5E: 0x064C,
+    0xFC5F: 0x064D,
+    0xFC60: 0x064E,
+    0xFC61: 0x064F,
+    0xFC62: 0x0650,
+  };
 
   /// The width of the widest line of [text]. Throws an
   /// [UnsupportedTextException] for letters the fonts do not have.

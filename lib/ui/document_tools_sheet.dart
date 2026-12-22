@@ -542,6 +542,7 @@ class _PageNumbersDialogState extends State<PageNumbersDialog> {
               const SizedBox(height: 16),
               TextField(
                 controller: _first,
+                onChanged: (_) => setState(() => _firstError = null),
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                   labelText: s['numbersFirst'],
@@ -551,6 +552,7 @@ class _PageNumbersDialogState extends State<PageNumbersDialog> {
               const SizedBox(height: 16),
               TextField(
                 controller: _start,
+                onChanged: (_) => setState(() => _startError = null),
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                   labelText: s['numbersStart'],
@@ -732,6 +734,11 @@ class _PasswordDialogState extends State<PasswordDialog> {
       enableSuggestions: false,
       autocorrect: false,
       autofocus: key == 'password-new',
+      onChanged: (_) {
+        if (_firstError != null || _againError != null) {
+          setState(() => _firstError = _againError = null);
+        }
+      },
       decoration: InputDecoration(labelText: s[label], errorText: error),
     );
     return AlertDialog(

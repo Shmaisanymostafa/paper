@@ -312,6 +312,29 @@ PageCorners findCorners(img.Image image) {
       first = i;
     }
   }
+  // Paper ends at an edge; a brightness that fades slowly is not a sheet.
+  var sharp = 0;
+  for (var i = 0; i < 4; i++) {
+    final a = around[i], b = around[(i + 1) % 4];
+    var step = 0.0;
+    for (var t = 1; t < 10; t++) {
+      final x = a.$1 + (b.$1 - a.$1) * t / 10;
+      final y = a.$2 + (b.$2 - a.$2) * t / 10;
+      final away = math.max(
+        1.0,
+        math.sqrt(math.pow(x - cx, 2) + math.pow(y - cy, 2)),
+      );
+      int at(double by) {
+        final px = (x + (x - cx) / away * by).round().clamp(0, w - 1);
+        final py = (y + (y - cy) / away * by).round().clamp(0, h - 1);
+        return blurred[py * w + px];
+      }
+
+      step += at(-5) - at(5);
+    }
+    if (step / 9 > 25) sharp++;
+  }
+  if (sharp < 3) return PageCorners.full;
   // Slightly inside, so no strip of table shows along the edges.
   double inside(int v, double middle, int most) =>
       ((v + (middle - v).sign * 1.5) / most).clamp(0.0, 1.0);

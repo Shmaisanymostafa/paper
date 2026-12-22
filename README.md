@@ -11,8 +11,8 @@
 <h1 align="center">Cave Paper</h1>
 
 <p align="center">
-  <b>A quiet, private PDF reader. Open source. Offline. No account.</b><br>
-  كهف للملفات: قارئ PDF هادئ وخاص، مفتوح المصدر، يعمل دون إنترنت ودون حساب.
+  <b>A quiet, private PDF reader and editor. Open source. Offline. No account.</b><br>
+  كهف للملفات: قارئ ومحرر PDF هادئ وخاص، مفتوح المصدر، يعمل دون إنترنت ودون حساب.
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-informational" alt="Platforms">
 </p>
 
-Cave Paper reads, marks up and organizes your PDFs entirely on your device.
+Cave Paper reads, marks up, signs, edits and organizes your PDFs entirely on your device.
 There is no account, no server, no ads, no analytics and no tracking. Your
 original files are never changed.
 
@@ -51,6 +51,13 @@ original files are never changed.
   Annotations other apps already put in a PDF are listed too.
 - **Save and share:** save a copy with your highlights as standard PDF
   annotations that other readers show; share or print the PDF; export notes.
+- **Sign and edit:** draw a signature or photograph one, and reuse it; add text
+  and pictures; change existing lines of text; fill in forms; black out private
+  parts for good.
+- **Scan:** turn photos of paper into a straightened, clean PDF, and read
+  Arabic and English text so scans can be searched.
+- **PDF tools:** page numbers, watermark, AES-256 password, smaller files, and
+  pages to pictures or pictures to PDF.
 - **Edit pages:** reorder, rotate, delete, split and merge pages into a new PDF,
   with undo.
 - **Organize:** an app library with thumbnails, favourites, reading progress,
@@ -58,8 +65,9 @@ original files are never changed.
 - **Fits in:** open PDFs from Files or Finder, Share to Cave Paper on Android,
   password-protected PDFs, light, dark and black themes.
 
-Cave Paper is a reader, not a full PDF editor: it does not edit PDF text or
-images, fill and save forms, run OCR, redact or sign. Details in
+Every change is saved as a new PDF. Signatures are pictures of your signature:
+certificate-based digital signatures are not supported. Text recognition is not
+perfect, so check important text against the page. Details and limits are in
 [development and technical details](docs/DEVELOPMENT.md).
 
 ## Download
@@ -95,7 +103,8 @@ privately as described in [Security](SECURITY.md).
 
 Cave Paper is released under the [MIT license](LICENSE). It is built on
 [pdfrx](https://pub.dev/packages/pdfrx) and Google's PDFium; the IBM Plex fonts
-are under the SIL Open Font License. All third-party notices are listed in
+are under the SIL Open Font License, and the text recognition models come from
+Tesseract under the Apache License 2.0. All third-party notices are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and shown inside the app.
 
 The Cave name and logos identify their owner; the MIT license does not grant

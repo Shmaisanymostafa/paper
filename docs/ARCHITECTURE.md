@@ -93,12 +93,35 @@ substitution may differ from the authoring app and requires document testing.
 
 ## Extension points
 
-Form writing requires a separate
-document-editing adapter and genuine round-trip tests. Do not implement those by
-painting a Flutter overlay and calling the PDF saved. OCR, signed-PDF handling,
-content redaction and digital signatures remain separate milestones. Native
+Certificate-based digital signatures remain a separate milestone. Do not
+implement them by painting a Flutter overlay and calling the PDF signed. Native
 file-opening adapters and limited system printing exist in source and require
 platform acceptance. No account/backend is needed for these capabilities.
+
+## Editing, tools and scanning
+
+`DocumentTools` is the only way in for the UI. It checks the source against its
+fingerprint, refuses protected files and files over 64 MiB, runs the work in
+isolates, has PDFium open the result, and only then adds it to the library as a
+new document. The source file and its library entry are never written.
+
+- `lib/domain/page_marks.dart` describes what a person adds, in points from the
+  top-left of the page as shown. `PageDrawing` maps this to rotated and cropped
+  pages.
+- `pdf_editing.dart` and `pdf_protect.dart` write PDF bytes with `pdf_document`
+  and `pdf_cos` (pure Dart). `TextShaper` shapes Arabic and orders mixed text,
+  because PDF needs final glyphs. Only the glyphs used are embedded.
+- **Blackouts** remove the content, rewrite the whole file so no older revision
+  remains, and are then checked with PDFium: if any character is still under a
+  box, the page is replaced by a picture. A blackout is never just a black box.
+- **Text recognition** (`lib/services/ocr`) runs Tesseract's LSTM models in pure
+  Dart. `assets/ocr` holds them without their word lists; rebuild them with
+  `tool/build_ocr_models.py`. Recognized words are written as invisible text
+  over the page picture.
+- **Scans** (`page_scan.dart`): corner detection needs a bright sheet with sharp
+  edges and otherwise keeps the whole picture for the person to adjust.
+- **Saved signatures** are in `signatures.json` in the data directory (12 at
+  most). A damaged file is set aside and never blocks the library.
 
 ## Several PDFs from the system
 
@@ -112,8 +135,8 @@ closes, because both can show the same document.
 new PDF bytes using the existing pinned pdfrx/PDFium dependency. It never writes
 the source or library index. The reader's macOS/Linux Save As workflow requires a new
 output destination and discloses that document-level forms, signatures, outlines
-and app-local sidecar annotations are not preserved by this operation. This is
-not text editing, form editing, redaction, OCR or signature support.
+and app-local sidecar annotations are not preserved by this operation. Text, form
+and signature editing are separate, as described above.
 
 Requests are snapshotted and bounded to 1,000 output pages. Inputs and encoded
 outputs are limited to 64 MiB; encoding itself can transiently allocate more,

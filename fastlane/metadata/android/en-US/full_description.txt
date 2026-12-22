@@ -1,4 +1,4 @@
-Cave Paper reads, marks up and organizes your PDFs entirely on your device. There is no account, no server, no ads, no analytics and no tracking. Your original files are never changed.
+Cave Paper reads, marks up, signs, edits and organizes your PDFs entirely on your device. There is no account, no server, no ads, no analytics and no tracking. Your original files are never changed.
 
 <b>Private by design</b>
 • Works fully offline. Nothing is uploaded, synced or measured.
@@ -15,6 +15,17 @@ Cave Paper reads, marks up and organizes your PDFs entirely on your device. Ther
 • Highlights in six colours, page notes and bookmarks
 • Pen drawing
 • See highlights and comments other apps already put in a PDF
+
+<b>Sign and edit</b>
+• Draw your signature or photograph it, and place it on any page
+• Add text and pictures, change lines of text and fill in forms
+• Black out private parts for good
+• Signatures are pictures, not certificate-based digital signatures
+
+<b>Scan and tools</b>
+• Turn photos of paper into a clean PDF
+• Read Arabic and English text in scans, on your device
+• Page numbers, watermark, password, smaller files, pages to pictures
 
 <b>Save, share and edit pages</b>
 • Save a copy with your highlights as standard PDF annotations

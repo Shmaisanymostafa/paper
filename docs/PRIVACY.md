@@ -24,6 +24,30 @@ managed document and its active metadata, not the original picked file, OS
 backups or secure disk remnants. Back up the app-data directory with the app
 closed and test restoration before relying on it.
 
+## Signatures, scans and edited copies
+
+A signature you choose to keep is stored in `signatures.json` in the data
+directory, unencrypted like the rest of the library, until you delete it in
+**Edit and sign**. Anyone who can read that folder can copy it.
+
+The camera and photo picker belong to the system. Cave Paper receives only the
+pictures you take or choose, and asks for no access to the rest of your photos.
+Pictures go into the new PDF; the originals are not changed or deleted. The
+system may leave its own temporary copy of a photo in the app's cache.
+
+Text recognition runs on the device with models included in the app. Nothing is
+downloaded or sent. The recognized text is stored inside the new PDF, so anyone
+you share it with can search and copy it.
+
+**Black out** removes content from the new copy only. The original stays in the
+library until you remove it. Check the new copy before sharing it.
+
+A password you add to a copy is not saved and cannot be recovered. The original
+in the library stays without a password.
+
+Pages saved as pictures are shared the same way as a PDF, and their temporary
+copies follow the same 24-hour rule.
+
 ## On this device (opt-in)
 
 The device list is off until the person opens **On this device**. On Android it

@@ -13,7 +13,7 @@ This page holds the detailed feature scope, setup and technical limits. The
   Ctrl/Cmd+O; Default PDF app help (never changes defaults itself).
 - Content-addressed deduplication, SHA-256 integrity checks and recent reading.
 - Scroll, pinch/zoom, page navigation and PDF contents/outline.
-- Selectable-text search with progress and highlighted results; no OCR claim.
+- Selectable-text search with progress and highlighted results.
 - Saved page bookmarks, page notes and text highlights.
 - Grouped icon-and-label reading tools with local favorite pins (three wide, one compact).
 - Remembered reader side panel and distraction-free mode with visible restore and Escape.
@@ -26,6 +26,13 @@ This page holds the detailed feature scope, setup and technical limits. The
   selected pages (split), reverse, and merge pages from other PDFs, with undo. The
   result is saved as a **new** library document; originals never change. Forms,
   signatures, outlines and Cave Paper notes are not carried into the new PDF.
+- **Edit and sign** on every platform: reusable signatures (drawn or from a
+  photo), text, pictures, replacing lines of existing text, form filling and
+  blackouts, saved together as a new document.
+- **PDF tools**: page numbers, text watermark, AES-256 password, compression,
+  pages to JPEG/PNG, and Arabic/English text recognition for scanned pages.
+- **Scan or add pictures**: up to 100 pages from the camera (Android/iOS) or
+  JPEG/PNG files, with corner detection, straightening and clean-up.
 - Favourites filter, reading progress ("Page 12 of 40") on each document,
   folder quick filters for **On this device**.
 - Night pages (inverted page colours, display only) and a two-page view on wide screens.
@@ -52,9 +59,23 @@ password-protected PDFs. Android, iOS, macOS
 and Windows offer native Share PDF with optional annotation JSON; actual native
 share-sheet acceptance on each target remains pending.
 
-Existing forms and annotations may render through PDFium. **Form filling/saving,
-editing existing PDF text/images (page-level editing is supported), OCR, digital signatures, redaction,
-and background syncing are not implemented. Native open-with adapters and
+### Limits of editing, tools and scanning
+
+- Password-protected PDFs and files over 64 MiB are refused. Any
+  certificate signature is no longer valid in the new copy; **Edit and sign**
+  says so before saving.
+- A signature is a picture. Certificate-based digital signatures are not
+  implemented.
+- Changing text works line by line and does not reflow paragraphs. The new text
+  uses the bundled IBM Plex fonts. Text inside form objects, or drawn in unusual
+  ways, cannot be changed.
+- Form scripts, calculations and XFA forms are not run.
+- Compression shrinks pictures and unused data. Some files cannot get smaller.
+- Text recognition reads Arabic and English in upright printed text. Expect
+  mistakes with poor photos, tables, columns, handwriting and decorative fonts.
+- The camera uses the system camera app. Desktop builds use picture files only.
+
+**Background syncing and certificate-based signatures are not implemented. Native open-with adapters and
 file-association metadata are implemented in source for all five targets, but
 remain unqualified until native platform acceptance. See
 [file associations](FILE_ASSOCIATIONS.md). The app never changes your default
