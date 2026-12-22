@@ -147,6 +147,50 @@ class DocumentShare {
     }
   }
 
+  /// Shares picture files made from a PDF's pages.
+  Future<void> sharePictures({
+    required Stream<Uint8List> pictures,
+    required String Function(int index) name,
+    required String mimeType,
+    required Rect origin,
+  }) async {
+    if (_busy) return;
+    _busy = true;
+    Directory? staged;
+    var handedOff = false;
+    try {
+      await removeStaleCopies();
+      final cache = await _temporaryDirectory();
+      await cache.create(recursive: true);
+      final directory = staged = await cache.createTemp(_prefix);
+      final files = <XFile>[], names = <String>[];
+      await for (final bytes in pictures) {
+        final file = File(p.join(directory.path, name(files.length)));
+        await file.writeAsBytes(bytes, flush: true);
+        names.add(p.basename(file.path));
+        files.add(XFile(file.path, mimeType: mimeType));
+      }
+      if (files.isEmpty) return;
+      handedOff = true;
+      await _share(
+        ShareParams(
+          files: files,
+          fileNameOverrides: names,
+          sharePositionOrigin: origin,
+        ),
+      );
+    } finally {
+      _busy = false;
+      if (!handedOff && staged != null) {
+        try {
+          await staged.delete(recursive: true);
+        } on FileSystemException {
+          // Best effort, as above.
+        }
+      }
+    }
+  }
+
   static String safeName(String title) {
     var name = title
         .replaceAll(RegExp(r'[\x00-\x1f\x7f/\\:*?"<>|]'), '_')

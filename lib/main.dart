@@ -29,6 +29,7 @@ Future<void> main() async {
       'plex-sans-LICENSE.txt',
       'plex-sans-arabic-LICENSE.txt',
       'pdfrx-LICENSE.txt',
+      'tessdata-LICENSE.txt',
       'resolved-packages.txt',
       'pdfium-macos-arm64-LICENSE.txt',
     ]) {

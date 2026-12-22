@@ -91,6 +91,13 @@ class TextReplacement extends PageMark {
       TextReplacement(page, box, original: original, text: text);
 }
 
+/// An area whose content is removed for good and painted black.
+class BlackoutMark extends PageMark {
+  const BlackoutMark(super.page, super.box);
+  @override
+  BlackoutMark at(PageBox box) => BlackoutMark(page, box);
+}
+
 /// A signature kept on this device for reuse. Either pen strokes, with
 /// points as fractions of the signature's box, or a PNG with a clear
 /// background. This is a picture of a signature, not a certificate.

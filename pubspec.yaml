@@ -42,6 +42,7 @@ flutter:
   assets:
     - assets/branding/
     - assets/sample.pdf
+    - assets/ocr/
     - assets/notices/
     - assets/notices/native-macos-arm64/
   fonts:

@@ -25,6 +25,8 @@ import '../services/page_copy.dart';
 import 'strings.dart';
 import 'page_navigation.dart';
 import 'page_copy_dialog.dart';
+import 'document_tools_sheet.dart';
+import 'mark_editor_screen.dart';
 import 'page_editor_screen.dart';
 import '../domain/page_edit.dart';
 import 'page_display_dialog.dart';
@@ -215,6 +217,10 @@ class _ReaderScreenState extends State<ReaderScreen>
     switch (value) {
       case 'focus':
         setState(() => _focusMode = true);
+      case 'mark':
+        unawaited(_markPages());
+      case 'pdfTools':
+        unawaited(_openTools());
       case 'editPages':
         unawaited(_editPages());
       case 'copyPages':
@@ -874,6 +880,37 @@ class _ReaderScreenState extends State<ReaderScreen>
       ),
     );
     if (saved != null) _message('editSaved');
+  }
+
+  Future<void> _markPages() async {
+    if (_pageCount == 0 || _encrypted) return;
+    await _savePage();
+    if (!mounted) return;
+    final saved = await Navigator.of(context).push<PaperDocument>(
+      MaterialPageRoute(
+        builder: (_) => MarkEditorScreen(
+          repository: widget.repository,
+          document: _document,
+          strings: s,
+          initialPage: _page,
+        ),
+      ),
+    );
+    if (saved != null) _message('editSaved');
+  }
+
+  Future<void> _openTools() async {
+    if (_pageCount == 0 || _encrypted) return;
+    final result = await showDocumentTools(
+      context,
+      repository: widget.repository,
+      document: _document,
+      strings: s,
+    );
+    if (result == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.message)));
   }
 
   void _setDrawing(bool on) {
@@ -1700,6 +1737,19 @@ class _ReaderScreenState extends State<ReaderScreen>
                               'copyPages',
                             ),
                           ),
+                        PopupMenuItem(
+                          value: 'mark',
+                          enabled: ready && !_encrypted,
+                          child: _toolLabel(Icons.edit_outlined, 'markEditor'),
+                        ),
+                        PopupMenuItem(
+                          value: 'pdfTools',
+                          enabled: ready && !_encrypted,
+                          child: _toolLabel(
+                            Icons.home_repair_service_outlined,
+                            'pdfTools',
+                          ),
+                        ),
                         PopupMenuItem(
                           value: 'editPages',
                           enabled: ready && !_encrypted,

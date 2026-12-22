@@ -33,15 +33,11 @@ class _Run {
   final double width;
 }
 
-/// Adds content on top of the pages of a PDF as an incremental
-/// update: the original bytes are kept and everything new is appended.
-///
-/// All positions are for the page as shown, in points from its top-left
-/// corner, whatever rotation or crop box the page has.
-class PdfDrawing {
-  PdfDrawing(this.document, DrawingFonts fonts)
-    : _updater = CosIncrementalUpdater(document.cos),
-      _fonts = [
+/// Lays out text with the bundled fonts: joins Arabic letters and puts mixed
+/// text in the order it is drawn.
+class TextShaper {
+  TextShaper(DrawingFonts fonts)
+    : _fonts = [
         for (final (i, bytes) in [
           fonts.latin,
           fonts.latinBold,
@@ -50,15 +46,50 @@ class PdfDrawing {
         ].indexed)
           PdfEmbeddedFont.parse(bytes, resourceName: 'CavePaperF$i'),
       ];
+  TextShaper._none() : _fonts = const [];
+  final List<PdfEmbeddedFont> _fonts;
+
+  _Run _run(String text, double size, bool bold) {
+    final arabic = _arabicLetters.hasMatch(text);
+    final font = _fonts[(arabic ? 2 : 0) + (bold ? 1 : 0)];
+    final clean = text.replaceAll('\t', '    ');
+    final shaped = arabic
+        ? String.fromCharCodes(
+            bidi.logicalToVisual(clean).where((c) => c != 0xFFFF),
+          )
+        : clean;
+    if (!shaped.runes.every((r) => r == 0x20 || font.glyphForRune(r) != 0)) {
+      throw const UnsupportedTextException();
+    }
+    return _Run(font, shaped, font.measure(shaped, size));
+  }
+
+  /// The width of the widest line of [text]. Throws an
+  /// [UnsupportedTextException] for letters the fonts do not have.
+  double measure(String text, double size, {bool bold = false}) => text
+      .split('\n')
+      .map((line) => _run(line, size, bold).width)
+      .fold(0, math.max);
+}
+
+/// Adds content on top of the pages of a PDF as an incremental
+/// update: the original bytes are kept and everything new is appended.
+///
+/// All positions are for the page as shown, in points from its top-left
+/// corner, whatever rotation or crop box the page has.
+class PdfDrawing {
+  PdfDrawing(this.document, DrawingFonts fonts)
+    : _updater = CosIncrementalUpdater(document.cos),
+      _shaper = TextShaper(fonts);
 
   /// Only for converting positions; nothing can be written with it.
   PdfDrawing.frames(this.document)
     : _updater = CosIncrementalUpdater(document.cos),
-      _fonts = const [];
+      _shaper = TextShaper._none();
 
   final PdfDocument document;
   final CosIncrementalUpdater _updater;
-  final List<PdfEmbeddedFont> _fonts;
+  final TextShaper _shaper;
   final _pages = <int, PageDrawing>{};
   final _forms = <(CosStream, Set<PdfEmbeddedFont>)>[];
   final _images = Map<Uint8List, CosReference>.identity();
@@ -71,7 +102,7 @@ class PdfDrawing {
   /// Writes everything drawn so far and returns the new file.
   Uint8List save() {
     final fontResources = CosDictionary();
-    for (final font in _fonts) {
+    for (final font in _shaper._fonts) {
       if (_pages.values.any((p) => p._usedFonts.contains(font)) ||
           _forms.any((f) => f.$2.contains(font))) {
         final resource = font.buildResource(_updater.addObject);
@@ -104,20 +135,8 @@ class PdfDrawing {
     return _updater.addObject(image.toXObject(_updater.addObject));
   });
 
-  _Run _run(String text, double size, bool bold) {
-    final arabic = _arabicLetters.hasMatch(text);
-    final font = _fonts[(arabic ? 2 : 0) + (bold ? 1 : 0)];
-    final clean = text.replaceAll('\t', '    ');
-    final shaped = arabic
-        ? String.fromCharCodes(
-            bidi.logicalToVisual(clean).where((c) => c != 0xFFFF),
-          )
-        : clean;
-    if (!shaped.runes.every((r) => r == 0x20 || font.glyphForRune(r) != 0)) {
-      throw const UnsupportedTextException();
-    }
-    return _Run(font, shaped, font.measure(shaped, size));
-  }
+  _Run _run(String text, double size, bool bold) =>
+      _shaper._run(text, size, bold);
 
   /// Gives a form field's [widget] an appearance showing [text] with the
   /// bundled fonts, for letters that standard PDF fonts do not have.
@@ -185,10 +204,8 @@ class PdfDrawing {
   }
 
   /// The width of the widest line of [text].
-  double measure(String text, double size, {bool bold = false}) => text
-      .split('\n')
-      .map((line) => _run(line, size, bold).width)
-      .fold(0, math.max);
+  double measure(String text, double size, {bool bold = false}) =>
+      _shaper.measure(text, size, bold: bold);
 }
 
 /// The text has letters that the bundled fonts cannot draw.

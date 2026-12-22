@@ -21,8 +21,11 @@ import '../services/default_pdf_app.dart';
 import 'default_app_status.dart';
 import '../services/device_pdfs.dart';
 import '../services/document_thumbnails.dart';
+import 'document_tools_sheet.dart';
+import 'mark_editor_screen.dart';
 import 'page_editor_screen.dart';
 import 'reader_screen.dart';
+import 'scan_screen.dart';
 import '../domain/library_listing.dart';
 import 'strings.dart';
 import 'file_access_dialog.dart';
@@ -586,20 +589,65 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
       ),
     );
+    await _saved(saved, s['editSaved']);
+  }
+
+  /// Says what was made, with a way to open it.
+  Future<void> _saved(PaperDocument? document, String message) async {
     if (!mounted) return;
     await _load();
-    if (saved == null || !mounted) return;
+    if (document == null || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(s['editSaved']),
+          content: Text(message),
           action: SnackBarAction(
             label: s['editOpen'],
-            onPressed: () => unawaited(_run(() => _read(saved))),
+            onPressed: () => unawaited(_run(() => _read(document))),
           ),
         ),
       );
+  }
+
+  Future<void> _mark(PaperDocument doc) async {
+    final saved = await Navigator.of(context).push<PaperDocument>(
+      MaterialPageRoute(
+        builder: (_) => MarkEditorScreen(
+          repository: widget.repository,
+          document: doc,
+          strings: s,
+          initialPage: doc.lastPage,
+        ),
+      ),
+    );
+    await _saved(saved, s['editSaved']);
+  }
+
+  Future<void> _tools(PaperDocument doc) async {
+    final result = await showDocumentTools(
+      context,
+      repository: widget.repository,
+      document: doc,
+      strings: s,
+    );
+    if (result == null || !mounted) return;
+    if (result.document != null) {
+      await _saved(result.document, result.message);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.message)));
+  }
+
+  Future<void> _scan() async {
+    final saved = await Navigator.of(context).push<PaperDocument>(
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(repository: widget.repository, strings: s),
+      ),
+    );
+    await _saved(saved, s['editSaved']);
   }
 
   Future<void> _settings() async {
@@ -1490,6 +1538,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                   tooltip: s['tools'],
                   onSelected: (v) {
                     if (v == 'favorite') unawaited(_toggleFavorite(doc));
+                    if (v == 'mark') unawaited(_mark(doc));
+                    if (v == 'tools') unawaited(_tools(doc));
                     if (v == 'edit') unawaited(_editPages(doc));
                     if (v == 'rename') unawaited(_rename(doc));
                     if (v == 'remove') unawaited(_remove(doc));
@@ -1499,7 +1549,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                       value: 'favorite',
                       child: Text(s[doc.favorite ? 'unfavorite' : 'favorite']),
                     ),
+                    PopupMenuItem(value: 'mark', child: Text(s['markEditor'])),
                     PopupMenuItem(value: 'edit', child: Text(s['editPages'])),
+                    PopupMenuItem(value: 'tools', child: Text(s['pdfTools'])),
                     PopupMenuItem(value: 'rename', child: Text(s['rename'])),
                     PopupMenuItem(value: 'remove', child: Text(s['delete'])),
                   ],
@@ -1611,6 +1663,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                                   onPressed: _busy ? null : () => _import(),
                                   icon: const Icon(Icons.add),
                                   label: Text(s['open']),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const ValueKey('library-scan'),
+                                  onPressed: _busy ? null : _scan,
+                                  icon: const Icon(
+                                    Icons.document_scanner_outlined,
+                                  ),
+                                  label: Text(s['scan']),
                                 ),
                                 if (_folderSupported)
                                   OutlinedButton.icon(

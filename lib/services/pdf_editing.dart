@@ -50,7 +50,8 @@ bool hasDigitalSignature(Uint8List bytes) {
   }
 }
 
-/// Adds [marks] and applies text replacements.
+/// Adds [marks] and applies text replacements. Blackouts are not applied
+/// here; see [redactPdf].
 Uint8List writeMarks(
   Uint8List bytes,
   List<PageMark> marks,
@@ -110,7 +111,7 @@ Uint8List writeMarks(
         page.picture(mark.box, mark.bytes);
       case SignatureMark():
         page.signature(mark.box, mark.signature);
-      case TextReplacement():
+      case TextReplacement() || BlackoutMark():
         break;
     }
   }
@@ -263,6 +264,20 @@ int _colorAt(List<ContentOperation> operations, int end) {
     }
   }
   return color;
+}
+
+/// Whether the text under [change] can be replaced.
+bool canReplaceText(
+  Uint8List bytes,
+  TextReplacement change,
+  DrawingFonts fonts,
+) {
+  try {
+    writeMarks(bytes, [change], fonts);
+    return true;
+  } on FixedTextException {
+    return false;
+  }
 }
 
 /// The fields of a form that can be filled in, in page order.
