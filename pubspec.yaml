@@ -19,11 +19,16 @@ dependencies:
   ffi: 2.2.0
   file_selector: 1.0.4
   path_provider: 2.1.5
-  crypto: 3.0.7
+  crypto: 3.0.8
   path: 1.9.1
   share_plus: 13.3.0
   printing: 5.15.1
   pdf: 3.13.1
+  pdf_cos: 16.6.0
+  pdf_document: 16.6.0
+  bidi: 2.0.13
+  image: 4.13.1
+  image_picker: 1.2.4
 
 dev_dependencies:
   flutter_test:
