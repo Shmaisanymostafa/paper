@@ -23,6 +23,7 @@ import '../services/pdf_annotation_writer.dart';
 import '../services/document_print.dart';
 import '../services/exclusive_file_save.dart';
 import '../services/page_copy.dart';
+import '../services/text_translator.dart';
 import 'strings.dart';
 import 'page_navigation.dart';
 import 'page_copy_dialog.dart';
@@ -38,6 +39,7 @@ import 'reader_scroll_handle.dart';
 import 'reader_scroll_physics.dart';
 import 'selection_actions.dart';
 import 'page_thumbnails.dart';
+import 'translation_sheet.dart';
 import 'ink_drawing.dart';
 
 class ReaderScreen extends StatefulWidget {
@@ -74,6 +76,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   bool _encrypted = true, _allowsPrinting = false, _uniformPages = false;
   double _printWidth = 0, _printHeight = 0;
   final _documentPrint = DocumentPrint();
+  final _translator = TextTranslator();
   final _searchField = TextEditingController();
   final _searchFocus = FocusNode();
   final _mobilePanel = ReaderPanelSession();
@@ -324,6 +327,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _searchField.dispose();
     _searchFocus.dispose();
     _panelChanges.dispose();
+    unawaited(_translator.release().catchError((_) {}));
     super.dispose();
   }
 
@@ -648,6 +652,36 @@ class _ReaderScreenState extends State<ReaderScreen>
               initialText: text.toString(),
             );
           }
+        },
+      );
+    } catch (_) {
+      if (mounted) _message('selectionActionError');
+    }
+  }
+
+  Future<void> _translateSelection(
+    PdfViewerContextMenuBuilderParams params,
+  ) async {
+    final selectionVersion = _selectionVersion;
+    final reload = _reload;
+    try {
+      await _selectionActions.run<List<PdfPageTextRange>>(
+        isCurrent: () =>
+            mounted &&
+            selectionVersion == _selectionVersion &&
+            reload == _reload &&
+            params.textSelectionDelegate.isCopyAllowed &&
+            params.textSelectionDelegate.hasSelectedText,
+        read: params.textSelectionDelegate.getSelectedTextRanges,
+        apply: (ranges) async {
+          if (ranges.isEmpty) return;
+          params.dismissContextMenu();
+          await showTranslationSheet(
+            context,
+            text: ranges.map((range) => range.text).join('\n'),
+            strings: s,
+            translator: _translator,
+          );
         },
       );
     } catch (_) {
@@ -1998,6 +2032,10 @@ class _ReaderScreenState extends State<ReaderScreen>
                           params.textSelectionDelegate.hasSelectedText,
                       highlightLabel: s['selectionLocalHighlight'],
                       noteLabel: s['selectionLocalNote'],
+                      translateLabel: s['selectionTranslate'],
+                      onTranslate: _translator.isAvailable
+                          ? () => unawaited(_translateSelection(params))
+                          : null,
                       onHighlight: () => unawaited(
                         _annotateSelection(params, highlight: true),
                       ),

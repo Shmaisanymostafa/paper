@@ -1,5 +1,5 @@
 {
-  "lockSha256": "50a811ca3f46237bb898d918ac69e2d3ab5e8d89a4199a918cb5d8bf469bb261",
+  "lockSha256": "c04c820de7d57bf2a37c9d0dfd656182d7460f519adbf7da99476c48e7bc56b5",
   "packages": [
     {
       "package": "archive",
@@ -290,6 +290,11 @@
       "package": "logging",
       "licenseFile": "LICENSE",
       "licenseSha256": "dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791"
+    },
+    {
+      "package": "mariannmt_wrapper",
+      "licenseFile": "LICENSE",
+      "licenseSha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
     },
     {
       "package": "matcher",

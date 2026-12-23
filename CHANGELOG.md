@@ -6,6 +6,14 @@ by this repository review. `0.1.0-beta.5+5` is the current candidate version in
 
 ## Unreleased
 
+### Translate selected text — 2026-12-23
+
+- **Translate** is in the menu that opens when you select text. It translates
+  Arabic to English and English to Arabic and shows the result over the page,
+  with buttons to copy it or switch direction. It works without internet, and
+  nothing is sent anywhere. It needs a 64-bit device and, on Android, version 9
+  or later. The app grows by about 50 MB plus the translation engine.
+
 ### Scrolling and full view reading — 2026-12-23
 
 - **Fast swipes keep going** on Android and iOS. A hard swipe used to stop after

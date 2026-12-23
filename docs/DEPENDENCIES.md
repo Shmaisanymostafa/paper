@@ -50,6 +50,8 @@ inventory, not a claim that every resolved binary has been qualified.
 | image 4.13.1 | MIT | Pure Dart; decodes and encodes JPEG/PNG |
 | image_picker 1.2.4 | BSD-3-Clause / Apache-2.0 | System camera and photo picker on Android/iOS; device acceptance pending |
 | Tesseract tessdata_fast `ara`, `eng` | Apache-2.0 | Data only, word lists removed by `tool/build_ocr_models.py`, which checks the source SHA-256. Tesseract's own code is not included |
+| mariannmt_wrapper 1.0.4 | MPL-2.0 | Translation engine: builds bergamot-translator, Marian and CLD2 from source in the package. Pinned exactly; no network code is used. New package with few users. On Android it is built for arm64-v8a and x86_64 only and asks for API 28; the app overrides that in its manifest and hides Translate where the engine does not load |
+| Mozilla `ar-en`, `en-ar` models | MPL-2.0 | Data only, unmodified. `tool/build_translation_models.py` fetches them again and checks them against `docs/translation-models.json` |
 | IBM Plex Sans / Sans Arabic | SIL OFL 1.1 | Four unmodified TTF files and both license notices included |
 
 ## Version and offline findings

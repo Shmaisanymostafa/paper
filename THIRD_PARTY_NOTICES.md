@@ -12,6 +12,7 @@ grant trademark rights.
 | IBM Plex Sans | [SIL OFL 1.1](assets/notices/plex-sans-LICENSE.txt) |
 | IBM Plex Sans Arabic | [SIL OFL 1.1](assets/notices/plex-sans-arabic-LICENSE.txt) |
 | Tesseract text recognition models (Arabic, English; word lists removed) | [Apache License 2.0](assets/notices/tessdata-LICENSE.txt) |
+| Mozilla translation models (Arabic, English) and the mariannmt_wrapper engine | [MPL 2.0 and component licenses](assets/notices/translation-LICENSE.txt), [model sources and hashes](docs/translation-models.json) |
 | Audited macOS arm64 PDFium and reconciled Apple upstream notices | [Combined notice](assets/notices/pdfium-macos-arm64-LICENSE.txt), [individual texts](assets/notices/native-macos-arm64), [macOS provenance](docs/native-pdfium-macos-arm64.json), [Apple provenance](docs/apple-upstream-notices.json) |
 
 The application registers bundled notices in its offline license screen.

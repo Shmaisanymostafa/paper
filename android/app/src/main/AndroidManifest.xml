@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- The translation engine asks for Android 9. The app still installs on
+         older versions, where it finds the engine missing and hides Translate
+         (see TextTranslator.isAvailable). -->
+    <uses-sdk tools:overrideLibrary="com.github.mariannmt_wrapper" />
     <!-- Only for the opt-in "On this device" list. Android asks the user first;
          nothing is scanned until it is granted. API 30+ uses All files access. -->
     <uses-permission

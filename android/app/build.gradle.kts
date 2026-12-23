@@ -34,7 +34,8 @@ if (releaseSigningConfigured) {
 
 android {
     namespace = "technology.cave.paper"
-    compileSdk = flutter.compileSdkVersion
+    // The translation engine (mariannmt_wrapper) has to be compiled against 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

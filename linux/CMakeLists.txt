@@ -74,6 +74,13 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 # Pin the printing plugin to pdfrx's PDFium; must precede the plugins.
 include(pdfium_pin.cmake)
+# The translation engine would otherwise be built for this computer's own CPU
+# and could crash on another one.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  set(BUILD_ARCH "x86-64-v2" CACHE STRING "CPU the translation engine needs" FORCE)
+else()
+  set(BUILD_ARCH "armv8-a" CACHE STRING "CPU the translation engine needs" FORCE)
+endif()
 include(flutter/generated_plugins.cmake)
 
 
