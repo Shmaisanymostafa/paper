@@ -6,7 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/page_display.dart';
 import 'strings.dart';
 
-typedef PageDisplay = ({PageSpread spread, bool darkPages});
+typedef PageDisplay = ({
+  PageSpread spread,
+  bool darkPages,
+  bool highlightLinks,
+});
 
 class PageDisplayDialog extends StatefulWidget {
   const PageDisplayDialog({
@@ -23,6 +27,7 @@ class PageDisplayDialog extends StatefulWidget {
 class _PageDisplayDialogState extends State<PageDisplayDialog> {
   late PageSpread spread = widget.initial.spread;
   late bool darkPages = widget.initial.darkPages;
+  late bool highlightLinks = widget.initial.highlightLinks;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +63,12 @@ class _PageDisplayDialogState extends State<PageDisplayDialog> {
               title: Text(s['darkPages']),
               subtitle: Text(s['darkPagesHint']),
             ),
+            SwitchListTile(
+              value: highlightLinks,
+              onChanged: (value) => setState(() => highlightLinks = value),
+              title: Text(s['highlightLinks']),
+              subtitle: Text(s['highlightLinksHint']),
+            ),
           ],
         ),
       ),
@@ -67,8 +78,11 @@ class _PageDisplayDialogState extends State<PageDisplayDialog> {
           child: Text(s['cancel']),
         ),
         FilledButton(
-          onPressed: () =>
-              Navigator.pop(context, (spread: spread, darkPages: darkPages)),
+          onPressed: () => Navigator.pop(context, (
+            spread: spread,
+            darkPages: darkPages,
+            highlightLinks: highlightLinks,
+          )),
           child: Text(s['save']),
         ),
       ],

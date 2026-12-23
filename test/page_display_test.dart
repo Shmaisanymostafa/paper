@@ -39,18 +39,26 @@ void main() {
     const settings = PaperSettings(
       pageSpread: PageSpread.facingRightToLeft,
       darkPages: true,
+      highlightLinks: true,
     );
     final json = settings.toJson();
     final reopened = PaperSettings.fromJson(json);
     expect(reopened.pageSpread, PageSpread.facingRightToLeft);
     expect(reopened.darkPages, isTrue);
+    expect(reopened.highlightLinks, isTrue);
     final older = PaperSettings.fromJson(
       {...json}
         ..remove('pageSpread')
-        ..remove('darkPages'),
+        ..remove('darkPages')
+        ..remove('highlightLinks'),
     );
     expect(older.pageSpread, PageSpread.single);
     expect(older.darkPages, isFalse);
+    expect(older.highlightLinks, isFalse);
+    expect(
+      () => PaperSettings.fromJson({...json, 'highlightLinks': 'yes'}),
+      throwsA(isA<LibraryFormatException>()),
+    );
     expect(
       () => PaperSettings.fromJson({...json, 'pageSpread': 'sideways'}),
       throwsA(isA<LibraryFormatException>()),
@@ -81,7 +89,11 @@ void main() {
               onPressed: () async => result = await showDialog<PageDisplay>(
                 context: context,
                 builder: (_) => PageDisplayDialog(
-                  initial: (spread: PageSpread.single, darkPages: false),
+                  initial: (
+                    spread: PageSpread.single,
+                    darkPages: false,
+                    highlightLinks: false,
+                  ),
                   strings: s,
                 ),
               ),
@@ -104,8 +116,13 @@ void main() {
       await tap('open');
       await tap(s['pageSpreadFacingRtl']);
       await tap(s['darkPages']);
+      await tap(s['highlightLinks']);
       await tap(s['save']);
-      expect(result, (spread: PageSpread.facingRightToLeft, darkPages: true));
+      expect(result, (
+        spread: PageSpread.facingRightToLeft,
+        darkPages: true,
+        highlightLinks: true,
+      ));
       expect(tester.takeException(), isNull);
     });
   }

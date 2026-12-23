@@ -400,11 +400,13 @@ class LibraryRepository {
   Future<PaperLibrary> setPageDisplay({
     required PageSpread spread,
     required bool darkPages,
+    required bool highlightLinks,
   }) => _mutate(
     (state) => state.copyWith(
       settings: state.settings.copyWith(
         pageSpread: spread,
         darkPages: darkPages,
+        highlightLinks: highlightLinks,
       ),
     ),
   );

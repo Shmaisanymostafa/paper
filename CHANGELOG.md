@@ -6,6 +6,19 @@ by this repository review. `0.1.0-beta.5+5` is the current candidate version in
 
 ## Unreleased
 
+### Scrolling and full view reading — 2026-12-23
+
+- **Fast swipes keep going** on Android and iOS. A hard swipe used to stop after
+  about a page; it now passes many. A touch stops the page.
+- **The bars hide while you scroll** on Android and iOS, and a tap on the page
+  hides or shows them. They slide over the page, so the text stays in place.
+  They stay visible while you draw, beside an open side panel, and when a screen
+  reader is on. Desktop is unchanged.
+- **A page handle** appears at the side of long PDFs while they scroll. Drag it
+  to move through the whole document.
+- **Links are no longer tinted.** Turn on "Highlight links" in Page display to
+  see them. They open when tapped either way.
+
 ### Signing, editing, PDF tools and scanning — 2026-12-22
 
 Everything below works offline and saves a **new** document. The original PDF

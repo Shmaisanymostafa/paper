@@ -57,6 +57,7 @@ class PaperSettings {
     this.penColor = defaultPenColor,
     this.pageSpread = PageSpread.single,
     this.darkPages = false,
+    this.highlightLinks = false,
   });
   final Appearance appearance;
   final String language;
@@ -69,6 +70,9 @@ class PaperSettings {
   final int highlightColor, penColor;
   final PageSpread pageSpread;
   final bool darkPages;
+
+  /// Tints links on the page. They open when tapped either way.
+  final bool highlightLinks;
   PaperSettings copyWith({
     Appearance? appearance,
     String? language,
@@ -79,6 +83,7 @@ class PaperSettings {
     int? penColor,
     PageSpread? pageSpread,
     bool? darkPages,
+    bool? highlightLinks,
   }) => PaperSettings(
     appearance: appearance ?? this.appearance,
     language: language ?? this.language,
@@ -89,6 +94,7 @@ class PaperSettings {
     penColor: penColor ?? this.penColor,
     pageSpread: pageSpread ?? this.pageSpread,
     darkPages: darkPages ?? this.darkPages,
+    highlightLinks: highlightLinks ?? this.highlightLinks,
   );
   Map<String, Object?> toJson() => {
     'appearance': appearance.name,
@@ -100,6 +106,7 @@ class PaperSettings {
     'penColor': penColor,
     'pageSpread': pageSpread.name,
     'darkPages': darkPages,
+    'highlightLinks': highlightLinks,
   };
   factory PaperSettings.fromJson(Map<String, dynamic> json) {
     final appearance = json['appearance'];
@@ -112,6 +119,7 @@ class PaperSettings {
     // Beta 5 stored these choices as nightPages and twoPages, and turned pairs
     // right to left in Arabic.
     final darkPages = json['darkPages'] ?? json['nightPages'] ?? false;
+    final highlightLinks = json['highlightLinks'] ?? false;
     final pageSpread =
         json['pageSpread'] ??
         (json['twoPages'] == true
@@ -128,6 +136,7 @@ class PaperSettings {
         libraryRailCollapsed is! bool ||
         !PageSpread.values.any((v) => v.name == pageSpread) ||
         darkPages is! bool ||
+        highlightLinks is! bool ||
         pinnedTools is! int ||
         pinnedTools < 0 ||
         pinnedTools > 255) {
@@ -143,6 +152,7 @@ class PaperSettings {
       penColor: penColor as int,
       pageSpread: PageSpread.values.firstWhere((v) => v.name == pageSpread),
       darkPages: darkPages,
+      highlightLinks: highlightLinks,
     );
   }
 }

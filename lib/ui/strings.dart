@@ -178,6 +178,8 @@ class PaperStrings {
     'darkPages': 'Dark pages',
     'darkPagesHint':
         'Changes how pages look here, not the PDF or its printed copies.',
+    'highlightLinks': 'Highlight links',
+    'highlightLinksHint': 'Links open when tapped, highlighted or not.',
     'folderOpen': 'Add from a folder',
     'folderError': 'This folder could not be read. Choose another folder.',
     'folderAdded': 'PDFs added: {added}',
@@ -616,6 +618,9 @@ class PaperStrings {
     'darkPages': 'صفحات داكنة',
     'darkPagesHint':
         'يغيّر مظهر الصفحات هنا فقط، وليس ملف PDF أو نسخه المطبوعة.',
+    'highlightLinks': 'تمييز الروابط',
+    'highlightLinksHint':
+        'تُفتح الروابط عند النقر عليها، سواء كانت مميزة أم لا.',
     'folderOpen': 'إضافة من مجلد',
     'folderError': 'تعذرت قراءة هذا المجلد. اختر مجلداً آخر.',
     'folderAdded': 'ملفات PDF المضافة: {added}',
