@@ -39,6 +39,10 @@ Text recognition runs on the device with models included in the app. Nothing is
 downloaded or sent. The recognized text is stored inside the new PDF, so anyone
 you share it with can search and copy it.
 
+**Translate** also runs on the device with models included in the app. The
+selected text and its translation are shown once and not saved. The models are
+unpacked into the app's cache folder the first time they are used.
+
 **Black out** removes content from the new copy only. The original stays in the
 library until you remove it. Check the new copy before sharing it.
 

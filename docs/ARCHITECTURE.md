@@ -118,6 +118,11 @@ new document. The source file and its library entry are never written.
   Dart. `assets/ocr` holds them without their word lists; rebuild them with
   `tool/build_ocr_models.py`. Recognized words are written as invisible text
   over the page picture.
+- **Translation** (`text_translator.dart`) runs Mozilla's Marian models through
+  `mariannmt_wrapper`, which does the work in its own isolate. `assets/translation`
+  holds the models; `tool/build_translation_models.py` fetches them again. The
+  engine reads files, so each model is unpacked into the cache folder on first
+  use and its SHA-256 checked. Models are freed when the reader closes.
 - **Scans** (`page_scan.dart`): corner detection needs a bright sheet with sharp
   edges and otherwise keeps the whole picture for the person to adjust.
 - **Saved signatures** are in `signatures.json` in the data directory (12 at

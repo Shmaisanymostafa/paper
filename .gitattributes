@@ -8,3 +8,5 @@
 *.ttf binary
 # Preserve exact upstream notice bytes used by the provenance inventory.
 assets/notices/native-macos-arm64/** -text
+# Models are used exactly as published; docs/translation-models.json has the hashes.
+assets/translation/** binary

@@ -120,4 +120,32 @@ void main() {
       },
     );
   }
+
+  test('Translate comes first, and only where it is available', () {
+    var translated = 0;
+    List<ContextMenuButtonItem> menu({
+      VoidCallback? onTranslate,
+      bool enabled = true,
+    }) {
+      final items = <ContextMenuButtonItem>[];
+      appendSelectionActions(
+        items,
+        enabled: enabled,
+        highlightLabel: 'Highlight',
+        noteLabel: 'Note',
+        onHighlight: () {},
+        onNote: () {},
+        translateLabel: 'Translate',
+        onTranslate: onTranslate,
+      );
+      return items;
+    }
+
+    expect(menu().map((i) => i.label), ['Highlight', 'Note']);
+    expect(menu(onTranslate: () {}, enabled: false), isEmpty);
+    final items = menu(onTranslate: () => translated++);
+    expect(items.map((i) => i.label), ['Translate', 'Highlight', 'Note']);
+    items.first.onPressed!();
+    expect(translated, 1);
+  });
 }

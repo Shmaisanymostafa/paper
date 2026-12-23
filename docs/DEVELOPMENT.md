@@ -33,6 +33,8 @@ This page holds the detailed feature scope, setup and technical limits. The
   pages to JPEG/PNG, and Arabic/English text recognition for scanned pages.
 - **Scan or add pictures**: up to 100 pages from the camera (Android/iOS) or
   JPEG/PNG files, with corner detection, straightening and clean-up.
+- **Translate** in the text selection menu: Arabic to English and English to Arabic,
+  on the device.
 - Favourites filter, reading progress ("Page 12 of 40") on each document,
   folder quick filters for **On this device**.
 - Night pages (inverted page colours, display only) and a two-page view on wide screens.
@@ -73,6 +75,10 @@ share-sheet acceptance on each target remains pending.
 - Compression shrinks pictures and unused data. Some files cannot get smaller.
 - Text recognition reads Arabic and English in upright printed text. Expect
   mistakes with poor photos, tables, columns, handwriting and decorative fonts.
+- Translation covers Arabic and English only, up to 10,000 characters at a time.
+  Expect mistakes, mostly in short or unusual phrases. It needs a 64-bit device
+  and, on Android, version 9 or later; elsewhere the menu leaves it out. It is
+  not offered when a PDF does not allow copying.
 - The camera uses the system camera app. Desktop builds use picture files only.
 
 **Background syncing and certificate-based signatures are not implemented. Native open-with adapters and

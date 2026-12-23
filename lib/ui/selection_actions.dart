@@ -4,7 +4,8 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Extends, rather than replaces, the viewer's permission-aware Copy/Select All
-/// menu. These actions create local sidecar annotations, not edited PDF bytes.
+/// menu. Highlights and notes are local sidecar annotations, not edited PDF
+/// bytes. Translate is left out where [onTranslate] is null.
 void appendSelectionActions(
   List<ContextMenuButtonItem> items, {
   required bool enabled,
@@ -12,9 +13,13 @@ void appendSelectionActions(
   required String noteLabel,
   required VoidCallback onHighlight,
   required VoidCallback onNote,
+  String translateLabel = '',
+  VoidCallback? onTranslate,
 }) {
   if (!enabled) return;
   items.addAll([
+    if (onTranslate != null)
+      ContextMenuButtonItem(label: translateLabel, onPressed: onTranslate),
     ContextMenuButtonItem(label: highlightLabel, onPressed: onHighlight),
     ContextMenuButtonItem(label: noteLabel, onPressed: onNote),
   ]);

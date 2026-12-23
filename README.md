@@ -41,6 +41,8 @@ original files are never changed.
   fonts bundled in the app.
 - **One app, five platforms.** Android, iOS, macOS, Windows and Linux from one
   open-source codebase.
+- **Translate as you read.** Select text to translate between Arabic and English
+  on your device, with no internet.
 - **Free and open source** under the MIT license.
 
 ## Features

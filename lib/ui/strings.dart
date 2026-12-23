@@ -207,6 +207,19 @@ class PaperStrings {
     'pageThumbnails': 'Pages',
     'selectionActionError':
         'Could not use this selection. Select the text again and retry.',
+    'selectionTranslate': 'Translate',
+    'translateToEnglish': 'Arabic to English',
+    'translateToArabic': 'English to Arabic',
+    'translateSwitch': 'Switch direction',
+    'translateOriginal': 'Original text',
+    'translateWorking': 'Translating…',
+    'translateNote': 'Translated on this device. It may contain mistakes.',
+    'translateCut':
+        'The selection is long, so only the first part is translated.',
+    'translateNoText': 'There is no Arabic or English text in this selection.',
+    'translateFailed':
+        'Could not translate this text. Free some storage space and try again.',
+    'translateRetry': 'Try again',
     'selectionLocalHighlight': 'Highlight locally',
     'selectionLocalNote': 'Add local note from selection',
     'readerEditNote': 'Edit note',
@@ -647,6 +660,18 @@ class PaperStrings {
     'pageThumbnails': 'الصفحات',
     'selectionActionError':
         'تعذر استخدام النص المحدد. حدده مجدداً ثم أعد المحاولة.',
+    'selectionTranslate': 'ترجمة',
+    'translateToEnglish': 'من العربية إلى الإنجليزية',
+    'translateToArabic': 'من الإنجليزية إلى العربية',
+    'translateSwitch': 'عكس اتجاه الترجمة',
+    'translateOriginal': 'النص الأصلي',
+    'translateWorking': 'جارٍ الترجمة…',
+    'translateNote': 'تُرجم النص على هذا الجهاز، وقد يحتوي على أخطاء.',
+    'translateCut': 'النص المحدد طويل، لذلك يُترجم الجزء الأول منه فقط.',
+    'translateNoText': 'لا يوجد نص عربي أو إنجليزي في هذا التحديد.',
+    'translateFailed':
+        'تعذرت ترجمة هذا النص. وفّر بعض مساحة التخزين ثم حاول مجدداً.',
+    'translateRetry': 'إعادة المحاولة',
     'selectionLocalHighlight': 'تظليل محلي',
     'selectionLocalNote': 'إضافة ملاحظة محلية من النص المحدد',
     'libraryCollapseRail': 'طي الشريط الجانبي للمكتبة',
