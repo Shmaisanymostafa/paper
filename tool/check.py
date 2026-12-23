@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--device', help='Also run both native PDFium integration tests on this device.')
+    parser.add_argument('--device', help='Also run the native PDFium integration tests on this device.')
     args = parser.parse_args()
     if not shutil.which('flutter') or not shutil.which('dart'):
         sys.exit('BLOCKED: Flutter/Dart SDK unavailable. No Flutter tests were run.')
@@ -27,7 +27,7 @@ def main() -> None:
         ['flutter', 'test', '--no-pub'],
     ]
     if args.device:
-        for test in ('offline_reader_test.dart', 'reader_toolbar_test.dart', 'editing_tools_test.dart'):
+        for test in ('offline_reader_test.dart', 'reader_toolbar_test.dart', 'reader_scrolling_test.dart', 'editing_tools_test.dart'):
             commands.append(['flutter', 'test', '--no-pub', f'integration_test/{test}', '-d', args.device])
     for command in commands:
         print('+ ' + ' '.join(command), flush=True)

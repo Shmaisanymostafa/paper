@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +34,8 @@ import 'page_display_dialog.dart';
 import 'reader_focus_frame.dart';
 import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
+import 'reader_scroll_handle.dart';
+import 'reader_scroll_physics.dart';
 import 'selection_actions.dart';
 import 'page_thumbnails.dart';
 import 'ink_drawing.dart';
@@ -62,7 +65,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   bool _sharing = false, _printing = false, _copyingPages = false;
   bool _savingHighlights = false;
   int _pinnedTools = 0;
-  PageDisplay _display = (spread: PageSpread.single, darkPages: false);
+  PageDisplay _display = (
+    spread: PageSpread.single,
+    darkPages: false,
+    highlightLinks: false,
+  );
   bool _pinsReady = false, _customizing = false, _focusMode = false;
   bool _encrypted = true, _allowsPrinting = false, _uniformPages = false;
   double _printWidth = 0, _printHeight = 0;
@@ -91,6 +98,16 @@ class _ReaderScreenState extends State<ReaderScreen>
   List<EmbeddedAnnotation>? _embedded;
   bool _loadingEmbedded = false;
   int _embeddedFor = -1;
+  // On phones and tablets the bars float over the page, so hiding them never
+  // moves the text.
+  bool _floatingBars = false, _barsHidden = false;
+  final _bottomBarKey = GlobalKey();
+  double _bottomBarHeight = 0;
+  // Screen pixels per document unit when the document fills the width.
+  double _fitZoom = 0;
+  double _dragStartY = 0, _movedY = 0, _movedZoom = 0;
+  DateTime? _scrolledAt;
+  bool _touchStoppedScroll = false;
   PaperStrings get s => widget.strings;
 
   @override
@@ -99,6 +116,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _document = widget.document;
     _page = _document.lastPage;
     WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_viewMoved);
     widget.readerClosed?.addListener(_reloadDocument);
     unawaited(_loadPins());
   }
@@ -113,6 +131,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         _display = (
           spread: state.settings.pageSpread,
           darkPages: state.settings.darkPages,
+          highlightLinks: state.settings.highlightLinks,
         );
         if (!_panelChangedLocally) {
           _panelVisible = state.settings.readerPanelVisible;
@@ -216,7 +235,13 @@ class _ReaderScreenState extends State<ReaderScreen>
   void _selectTool(String value) {
     switch (value) {
       case 'focus':
-        setState(() => _focusMode = true);
+        setState(() {
+          if (_floatingBars) {
+            _barsHidden = true;
+          } else {
+            _focusMode = true;
+          }
+        });
       case 'mark':
         unawaited(_markPages());
       case 'pdfTools':
@@ -279,7 +304,18 @@ class _ReaderScreenState extends State<ReaderScreen>
   );
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A screen reader cannot see that a tap brings the bars back, so they stay.
+    _floatingBars =
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS) &&
+        !MediaQuery.accessibleNavigationOf(context);
+  }
+
+  @override
   void dispose() {
+    _controller.removeListener(_viewMoved);
     WidgetsBinding.instance.removeObserver(this);
     widget.readerClosed?.removeListener(_reloadDocument);
     _pageTimer?.cancel();
@@ -376,7 +412,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     final version = _reload;
     _searcher?.removeListener(_refreshSearch);
     _searcher?.dispose();
-    _searcher = PdfTextSearchSession(controller)..addListener(_refreshSearch);
+    _searcher = PdfTextSearchSession(controller, onNavigateToMatch: _showMatch)
+      ..addListener(_refreshSearch);
     setState(() {
       _printWidth = document.pages.isEmpty ? 0 : document.pages.first.width;
       _printHeight = document.pages.isEmpty ? 0 : document.pages.first.height;
@@ -392,7 +429,9 @@ class _ReaderScreenState extends State<ReaderScreen>
       _pageCount = document.pages.length;
       _page = _document.lastPage.clamp(1, max(1, _pageCount)).toInt();
     });
-    if (_display.spread != PageSpread.single) _fitAfterLayout(_page);
+    if (_floatingBars || _display.spread != PageSpread.single) {
+      _fitAfterLayout(_page, duration: Duration.zero);
+    }
     await _safely(() => _savePosition(openedAt: DateTime.now().toUtc()));
     final pages = document.pages.length;
     // The count never changes for a fingerprint, so one snapshot stores it.
@@ -682,7 +721,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   Future<void> _link(PdfLink link) async {
     if (link.dest != null) {
-      await _controller.goToDest(link.dest);
+      await _showDestination(link.dest);
       return;
     }
     final url = link.url;
@@ -919,7 +958,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       _drawing = on;
       _drawSession.clear();
       if (!on) _strokeHistory.clear();
-      if (on) _focusMode = false;
+      if (on) _focusMode = _barsHidden = false;
     });
     if (on) _message('drawHint');
   }
@@ -1164,6 +1203,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       () => widget.repository.setPageDisplay(
         spread: next.spread,
         darkPages: next.darkPages,
+        highlightLinks: next.highlightLinks,
       ),
     );
   }
@@ -1174,10 +1214,15 @@ class _ReaderScreenState extends State<ReaderScreen>
     int page, {
     bool refit = false,
     PdfPageAnchor? anchor,
+    Duration duration = const Duration(milliseconds: 200),
   }) async {
     if (!_controller.isReady) return;
     if (_display.spread == PageSpread.single && !refit) {
-      return _controller.goToPage(pageNumber: page, anchor: anchor);
+      return _controller.goToPage(
+        pageNumber: page,
+        anchor: anchor,
+        duration: duration,
+      );
     }
     final layout = _controller.layout;
     final index = layout.spreadIndexOf(page);
@@ -1188,19 +1233,168 @@ class _ReaderScreenState extends State<ReaderScreen>
     await _controller.goToArea(
       rect: Rect.fromLTWH(
         0,
-        bounds.top - layout.margin,
+        bounds.top - layout.margin - _barMargin.top,
         layout.documentSize.width,
-        bounds.height + 2 * layout.margin,
+        bounds.height + 2 * layout.margin + _barMargin.vertical,
       ),
       anchor: anchor ?? PdfPageAnchor.top,
+      duration: duration,
     );
   }
 
   /// The zoom that suited the previous arrangement does not fit the new one.
-  void _fitAfterLayout(int page) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_showPage(page, refit: true));
-      });
+  void _fitAfterLayout(
+    int page, {
+    Duration duration = const Duration(milliseconds: 200),
+  }) => WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!mounted) return;
+    if (_measureBars()) await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _showPage(
+      page,
+      // The one-page view keeps the zoom the viewer opened with.
+      refit: _display.spread != PageSpread.single || duration > Duration.zero,
+      duration: duration,
+    );
+  });
+
+  /// Room beyond the first and last page, in document units, so both can be
+  /// scrolled clear of the floating bars.
+  EdgeInsets get _barMargin => !_floatingBars || _fitZoom <= 0
+      ? EdgeInsets.zero
+      : EdgeInsets.only(
+          top: kToolbarHeight / _fitZoom,
+          bottom: _bottomBarHeight / _fitZoom,
+        );
+
+  /// Returns whether the bars or the page width changed.
+  bool _measureBars() {
+    if (!mounted || !_floatingBars) return false;
+    final height = _bottomBarKey.currentContext?.size?.height ?? 0;
+    final zoom = _controller.isReady
+        ? _controller.viewSize.width / _controller.documentSize.width
+        : _fitZoom;
+    if ((height - _bottomBarHeight).abs() < 0.5 &&
+        (zoom - _fitZoom).abs() < 0.001) {
+      return false;
+    }
+    setState(() {
+      _bottomBarHeight = height;
+      _fitZoom = zoom;
+    });
+    return true;
+  }
+
+  Future<void> _showDestination(PdfDest? dest) async {
+    if (dest == null || !_controller.isReady) return;
+    final target = _controller.calcMatrixForDest(dest);
+    // Whole-page destinations already leave room for the bars.
+    if (!_floatingBars ||
+        target == null ||
+        dest.command == PdfDestCommand.fit ||
+        dest.command == PdfDestCommand.fitB) {
+      await _controller.goToDest(dest);
+      return;
+    }
+    target.yZoomed += kToolbarHeight;
+    await _controller.goTo(
+      _controller.calcMatrixForClampedToNearestBoundary(
+        target,
+        viewSize: _controller.viewSize,
+      ),
+    );
+    if (mounted && _controller.isReady) {
+      _controller.setCurrentPageNumber(dest.pageNumber);
+    }
+  }
+
+  Future<void> _showMatch(
+    PdfViewerController controller,
+    PdfTextSearchResult match,
+  ) {
+    final rect = controller.calcRectForRectInsidePage(
+      pageNumber: match.pageNumber,
+      rect: match.bounds,
+    );
+    final zoom = controller.currentZoom;
+    return controller.ensureVisible(
+      _floatingBars
+          ? Rect.fromLTRB(
+              rect.left,
+              rect.top - kToolbarHeight / zoom,
+              rect.right,
+              rect.bottom + _bottomBarHeight / zoom,
+            )
+          : rect,
+      margin: 50,
+    );
+  }
+
+  /// With the side panel open there is room for the bars, and hiding them
+  /// would leave the panel without a way to close it.
+  bool get _canHideBars =>
+      _floatingBars &&
+      !_drawing &&
+      !(_panelVisible && MediaQuery.sizeOf(context).width >= 1000);
+
+  void _hideBars() {
+    if (!_barsHidden && _canHideBars) setState(() => _barsHidden = true);
+  }
+
+  void _viewMoved() {
+    if (!_controller.isReady) return;
+    final y = _controller.value.yZoomed, zoom = _controller.value.zoom;
+    if (zoom != _movedZoom) {
+      _scrolledAt = null;
+    } else if (y != _movedY) {
+      _scrolledAt = DateTime.now();
+    }
+    _movedY = y;
+    _movedZoom = zoom;
+  }
+
+  /// A touch stops a page that is still gliding; that touch is not a tap.
+  void _pointerDown(PointerDownEvent event) {
+    final scrolledAt = _scrolledAt;
+    _touchStoppedScroll =
+        scrolledAt != null &&
+        DateTime.now().difference(scrolledAt) <
+            const Duration(milliseconds: 100);
+    if (_touchStoppedScroll) _controller.stopInteractiveViewerAnimation();
+  }
+
+  void _dragStarted(ScaleStartDetails details) =>
+      _dragStartY = _controller.value.yZoomed;
+
+  void _dragUpdated(ScaleUpdateDetails details) {
+    if (details.pointerCount == 1 &&
+        (_controller.value.yZoomed - _dragStartY).abs() > 12) {
+      _hideBars();
+    }
+  }
+
+  /// Returns false so the viewer still clears a text selection.
+  bool _tapped(
+    BuildContext context,
+    PdfViewerController controller,
+    PdfViewerGeneralTapHandlerDetails details,
+  ) {
+    if (details.type != PdfViewerGeneralTapType.tap) return false;
+    if (_touchStoppedScroll) {
+      // The touch may have stopped the page past its end.
+      unawaited(
+        controller.goTo(
+          controller.calcMatrixForClampedToNearestBoundary(
+            controller.value,
+            viewSize: controller.viewSize,
+          ),
+        ),
+      );
+    } else if (_selection.isEmpty && _canHideBars) {
+      setState(() => _barsHidden = !_barsHidden);
+    }
+    return false;
+  }
 
   VoidCallback? _turnPage({required bool forward}) {
     final target = adjacentPage(
@@ -1294,7 +1488,9 @@ class _ReaderScreenState extends State<ReaderScreen>
   }, error: 'annotationsError');
 
   void _findText() {
-    if (_focusMode) setState(() => _focusMode = false);
+    if (_focusMode || _barsHidden) {
+      setState(() => _focusMode = _barsHidden = false);
+    }
     _openPanel(0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
@@ -1382,8 +1578,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                                 title: Text(item.node.title),
                                 onTap: item.node.dest == null
                                     ? null
-                                    : () =>
-                                          _controller.goToDest(item.node.dest),
+                                    : () => _showDestination(item.node.dest),
                               ),
                             ),
                         ],
@@ -1642,6 +1837,317 @@ class _ReaderScreenState extends State<ReaderScreen>
       onNext: _turnPage(forward: true),
       onChoose: ready ? _goTo : null,
     );
+    final appBar = AppBar(
+      title: Text(
+        _document.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      actions: [
+        IconButton(
+          tooltip: '${s['search']} (Ctrl+F / ⌘F)',
+          onPressed: ready ? _findText : null,
+          icon: const Icon(Icons.search),
+        ),
+        IconButton(
+          tooltip: book ? s['unbookmark'] : s['bookmark'],
+          onPressed: ready ? _bookmark : null,
+          icon: Icon(book ? Icons.bookmark : Icons.bookmark_outline),
+        ),
+        for (final tool
+            in _tools
+                .where((tool) => (_pinnedTools & tool.bit) != 0)
+                .take(wide ? 3 : 1))
+          IconButton(
+            tooltip: s[tool.label],
+            onPressed: _toolEnabled(tool) ? () => _selectTool(tool.id) : null,
+            icon: Icon(tool.icon),
+          ),
+        PopupMenuButton<String>(
+          tooltip: s['tools'],
+          enabled: ready,
+          onSelected: _selectTool,
+          itemBuilder: (_) => [
+            PopupMenuItem<String>(
+              enabled: false,
+              child: Text(s['readingTools']),
+            ),
+            for (final tool in _tools.where((tool) => tool.bit < 16))
+              PopupMenuItem(
+                value: tool.id,
+                enabled: _toolEnabled(tool),
+                child: _toolLabel(tool.icon, tool.label),
+              ),
+            const PopupMenuDivider(),
+            PopupMenuItem<String>(enabled: false, child: Text(s['fileTools'])),
+            for (final tool in _tools.where((tool) => tool.bit >= 16))
+              PopupMenuItem(
+                value: tool.id,
+                enabled: _toolEnabled(tool),
+                child: _toolLabel(tool.icon, tool.label),
+              ),
+            PopupMenuItem(
+              value: 'draw',
+              enabled: ready,
+              child: _toolLabel(Icons.draw_outlined, 'draw'),
+            ),
+            PopupMenuItem(
+              value: 'highlightColor',
+              child: _toolLabel(Icons.palette_outlined, 'highlightColor'),
+            ),
+            if (Platform.isMacOS || Platform.isLinux)
+              PopupMenuItem(
+                value: 'copyPages',
+                enabled: ready && !_copyingPages && !_encrypted,
+                child: _toolLabel(Icons.copy_all_outlined, 'copyPages'),
+              ),
+            PopupMenuItem(
+              value: 'mark',
+              enabled: ready && !_encrypted,
+              child: _toolLabel(Icons.edit_outlined, 'markEditor'),
+            ),
+            PopupMenuItem(
+              value: 'pdfTools',
+              enabled: ready && !_encrypted,
+              child: _toolLabel(Icons.home_repair_service_outlined, 'pdfTools'),
+            ),
+            PopupMenuItem(
+              value: 'editPages',
+              enabled: ready && !_encrypted,
+              child: _toolLabel(
+                Icons.auto_awesome_motion_outlined,
+                'editPages',
+              ),
+            ),
+            PopupMenuItem(
+              value: 'saveHighlights',
+              enabled:
+                  ready &&
+                  !_encrypted &&
+                  !_savingHighlights &&
+                  _document.notes.isNotEmpty,
+              child: _toolLabel(
+                Icons.border_color_outlined,
+                'saveWithHighlights',
+              ),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'display',
+              enabled: _pinsReady,
+              child: _toolLabel(Icons.auto_stories_outlined, 'pageDisplay'),
+            ),
+            PopupMenuItem(
+              value: 'focus',
+              child: _toolLabel(Icons.fullscreen, 'readerFocusMode'),
+            ),
+            PopupMenuItem(
+              value: 'customize',
+              enabled: _pinsReady && !_customizing,
+              child: _toolLabel(Icons.push_pin_outlined, 'toolbarCustomize'),
+            ),
+            PopupMenuItem(
+              value: 'info',
+              child: _toolLabel(Icons.info_outline, 'limitations'),
+            ),
+          ],
+        ),
+      ],
+    );
+    final viewer = Stack(
+      children: [
+        Positioned.fill(
+          child: Listener(
+            onPointerDown: _floatingBars ? _pointerDown : null,
+            child: PdfViewer.file(
+              widget.repository.documentFile(_document.id).path,
+              key: ValueKey('${_document.id}-$_reload'),
+              controller: _controller,
+              initialPageNumber: _page,
+              passwordProvider: _password,
+              params: PdfViewerParams(
+                onViewerReady: _ready,
+                // While drawing, one finger draws; two still zoom.
+                panEnabled: !_drawing,
+                pageOverlaysBuilder: _drawing
+                    ? (context, pageRect, page) => [
+                        InkPageOverlay(
+                          page: page,
+                          color: _penColor,
+                          onStroke: (points) =>
+                              unawaited(_addStroke(page.pageNumber, points)),
+                        ),
+                      ]
+                    : null,
+                layoutStrategy: switch (_display.spread) {
+                  PageSpread.single => const SequentialPagesLayout(),
+                  PageSpread.facing => const FacingPagesLayout(),
+                  PageSpread.facingRightToLeft => const FacingPagesLayout(
+                    rightToLeft: true,
+                  ),
+                },
+                darkMode: _display.darkPages
+                    ? const PdfDarkModeSettings()
+                    : null,
+                customizeContextMenuItems: (params, items) =>
+                    appendSelectionActions(
+                      items,
+                      enabled:
+                          params.isTextSelectionEnabled &&
+                          params.textSelectionDelegate.isCopyAllowed &&
+                          params.textSelectionDelegate.hasSelectedText,
+                      highlightLabel: s['selectionLocalHighlight'],
+                      noteLabel: s['selectionLocalNote'],
+                      onHighlight: () => unawaited(
+                        _annotateSelection(params, highlight: true),
+                      ),
+                      onNote: () => unawaited(
+                        _annotateSelection(params, highlight: false),
+                      ),
+                    ),
+                onPageChanged: _pageChanged,
+                boundaryMargin: _floatingBars ? _barMargin : null,
+                // The viewer's own glide ends after about a page.
+                scrollPhysics: !_floatingBars
+                    ? null
+                    : UnevenMarginScrollPhysics(
+                        bottomToTop: _bottomBarHeight / kToolbarHeight,
+                        parent: defaultTargetPlatform == TargetPlatform.android
+                            ? const FixedOverscrollPhysics()
+                            : const BouncingScrollPhysics(),
+                      ),
+                onInteractionStart: _floatingBars ? _dragStarted : null,
+                onInteractionUpdate: _floatingBars ? _dragUpdated : null,
+                onGeneralTap: _floatingBars ? _tapped : null,
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
+                linkHandlerParams: PdfLinkHandlerParams(
+                  onLinkTap: (link) => unawaited(_link(link)),
+                  customPainter: _display.highlightLinks
+                      ? paintRealLinks
+                      : _paintNoLinks,
+                ),
+                textSelectionParams: PdfTextSelectionParams(
+                  enabled: !_drawing,
+                  onTextSelectionChange: (selection) async {
+                    final version = ++_selectionVersion;
+                    final ranges = await selection.getSelectedTextRanges();
+                    if (mounted && version == _selectionVersion) {
+                      _selection = ranges;
+                    }
+                  },
+                ),
+                pagePaintCallbacks: [
+                  if (_searcher != null) _searcher!.pageTextMatchPaintCallback,
+                  _paintNotes,
+                ],
+                errorBannerBuilder: (context, error, stack, ref) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(s['loadFailed'], textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: () => setState(() {
+                            _pageCount = 0;
+                            _reload++;
+                          }),
+                          child: Text(s['retry']),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (ready && _controller.isReady)
+          Positioned.fill(
+            child: ReaderScrollHandle(
+              key: ValueKey('scroll-${_document.id}-$_reload'),
+              controller: _controller,
+              page: _page,
+              pageCount: _pageCount,
+              topInset: _floatingBars ? kToolbarHeight : 0,
+              bottomInset: _bottomBarHeight,
+              onDragStart: _hideBars,
+            ),
+          ),
+      ],
+    );
+    final bottomBar = SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!wide) navigation,
+            if (_drawing)
+              DrawToolbar(
+                color: _penColor,
+                onColor: _setPenColor,
+                canUndo: _strokeHistory.isNotEmpty && !_saving,
+                onUndo: () => unawaited(_undoStroke()),
+                onDone: () => _setDrawing(false),
+                strings: s,
+              )
+            else
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: wide
+                        ? s[_panelVisible
+                              ? 'readerHidePanel'
+                              : 'readerShowPanel']
+                        : s['notes'],
+                    onPressed: ready
+                        ? () {
+                            if (wide) {
+                              _setPanelVisible(!_panelVisible);
+                            } else {
+                              _openPanel(3);
+                            }
+                          }
+                        : null,
+                    icon: const Icon(Icons.view_sidebar_outlined),
+                  ),
+                  if (wide) Expanded(child: navigation) else const Spacer(),
+                  IconButton(
+                    tooltip: s['zoomOut'],
+                    onPressed: ready ? () => _controller.zoomDown() : null,
+                    icon: const Icon(Icons.zoom_out),
+                  ),
+                  IconButton(
+                    tooltip: s['zoomIn'],
+                    onPressed: ready ? () => _controller.zoomUp() : null,
+                    icon: const Icon(Icons.zoom_in),
+                  ),
+                  IconButton(
+                    tooltip: s['fit'],
+                    onPressed: ready
+                        ? () => _showPage(_page, anchor: PdfPageAnchor.all)
+                        : null,
+                    icon: const Icon(Icons.fit_screen),
+                  ),
+                  if (wide)
+                    Text(
+                      _saving ? s['saving'] : s['saved'],
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+    if (_floatingBars) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measureBars());
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -1653,358 +2159,151 @@ class _ReaderScreenState extends State<ReaderScreen>
         onRestore: () => setState(() => _focusMode = false),
         restoreLabel: s['readerShowControls'],
         onSearch: ready ? _findText : null,
-        child: Scaffold(
-          appBar: _focusMode
-              ? null
-              : AppBar(
-                  title: Text(
-                    _document.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  actions: [
-                    IconButton(
-                      tooltip: '${s['search']} (Ctrl+F / ⌘F)',
-                      onPressed: ready ? _findText : null,
-                      icon: const Icon(Icons.search),
-                    ),
-                    IconButton(
-                      tooltip: book ? s['unbookmark'] : s['bookmark'],
-                      onPressed: ready ? _bookmark : null,
-                      icon: Icon(
-                        book ? Icons.bookmark : Icons.bookmark_outline,
-                      ),
-                    ),
-                    for (final tool
-                        in _tools
-                            .where((tool) => (_pinnedTools & tool.bit) != 0)
-                            .take(wide ? 3 : 1))
-                      IconButton(
-                        tooltip: s[tool.label],
-                        onPressed: _toolEnabled(tool)
-                            ? () => _selectTool(tool.id)
-                            : null,
-                        icon: Icon(tool.icon),
-                      ),
-                    PopupMenuButton<String>(
-                      tooltip: s['tools'],
-                      enabled: ready,
-                      onSelected: _selectTool,
-                      itemBuilder: (_) => [
-                        PopupMenuItem<String>(
-                          enabled: false,
-                          child: Text(s['readingTools']),
-                        ),
-                        for (final tool in _tools.where(
-                          (tool) => tool.bit < 16,
-                        ))
-                          PopupMenuItem(
-                            value: tool.id,
-                            enabled: _toolEnabled(tool),
-                            child: _toolLabel(tool.icon, tool.label),
-                          ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem<String>(
-                          enabled: false,
-                          child: Text(s['fileTools']),
-                        ),
-                        for (final tool in _tools.where(
-                          (tool) => tool.bit >= 16,
-                        ))
-                          PopupMenuItem(
-                            value: tool.id,
-                            enabled: _toolEnabled(tool),
-                            child: _toolLabel(tool.icon, tool.label),
-                          ),
-                        PopupMenuItem(
-                          value: 'draw',
-                          enabled: ready,
-                          child: _toolLabel(Icons.draw_outlined, 'draw'),
-                        ),
-                        PopupMenuItem(
-                          value: 'highlightColor',
-                          child: _toolLabel(
-                            Icons.palette_outlined,
-                            'highlightColor',
-                          ),
-                        ),
-                        if (Platform.isMacOS || Platform.isLinux)
-                          PopupMenuItem(
-                            value: 'copyPages',
-                            enabled: ready && !_copyingPages && !_encrypted,
-                            child: _toolLabel(
-                              Icons.copy_all_outlined,
-                              'copyPages',
-                            ),
-                          ),
-                        PopupMenuItem(
-                          value: 'mark',
-                          enabled: ready && !_encrypted,
-                          child: _toolLabel(Icons.edit_outlined, 'markEditor'),
-                        ),
-                        PopupMenuItem(
-                          value: 'pdfTools',
-                          enabled: ready && !_encrypted,
-                          child: _toolLabel(
-                            Icons.home_repair_service_outlined,
-                            'pdfTools',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'editPages',
-                          enabled: ready && !_encrypted,
-                          child: _toolLabel(
-                            Icons.auto_awesome_motion_outlined,
-                            'editPages',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'saveHighlights',
-                          enabled:
-                              ready &&
-                              !_encrypted &&
-                              !_savingHighlights &&
-                              _document.notes.isNotEmpty,
-                          child: _toolLabel(
-                            Icons.border_color_outlined,
-                            'saveWithHighlights',
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'display',
-                          enabled: _pinsReady,
-                          child: _toolLabel(
-                            Icons.auto_stories_outlined,
-                            'pageDisplay',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'focus',
-                          child: _toolLabel(
-                            Icons.fullscreen,
-                            'readerFocusMode',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'customize',
-                          enabled: _pinsReady && !_customizing,
-                          child: _toolLabel(
-                            Icons.push_pin_outlined,
-                            'toolbarCustomize',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'info',
-                          child: _toolLabel(Icons.info_outline, 'limitations'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-          body: Column(
-            children: [
-              if (_focusMode &&
-                  (_saving || _sharing || _printing || _copyingPages))
-                LinearProgressIndicator(semanticsLabel: s['saving']),
-              Expanded(
-                child: Row(
+        child: _floatingBars
+            ? _floatingScaffold(
+                appBar: appBar,
+                viewer: viewer,
+                bottomBar: bottomBar,
+                wide: wide,
+              )
+            : Scaffold(
+                appBar: _focusMode ? null : appBar,
+                body: Column(
                   children: [
-                    if (wide && _panelVisible && !_focusMode)
-                      SizedBox(width: 360, child: _panel()),
-                    if (wide && _panelVisible && !_focusMode)
-                      const VerticalDivider(width: 1),
+                    if (_focusMode && _busy)
+                      LinearProgressIndicator(semanticsLabel: s['saving']),
                     Expanded(
-                      child: PdfViewer.file(
-                        widget.repository.documentFile(_document.id).path,
-                        key: ValueKey('${_document.id}-$_reload'),
-                        controller: _controller,
-                        initialPageNumber: _page,
-                        passwordProvider: _password,
-                        params: PdfViewerParams(
-                          onViewerReady: _ready,
-                          // While drawing, one finger draws; two still zoom.
-                          panEnabled: !_drawing,
-                          pageOverlaysBuilder: _drawing
-                              ? (context, pageRect, page) => [
-                                  InkPageOverlay(
-                                    page: page,
-                                    color: _penColor,
-                                    onStroke: (points) => unawaited(
-                                      _addStroke(page.pageNumber, points),
-                                    ),
-                                  ),
-                                ]
-                              : null,
-                          layoutStrategy: switch (_display.spread) {
-                            PageSpread.single => const SequentialPagesLayout(),
-                            PageSpread.facing => const FacingPagesLayout(),
-                            PageSpread.facingRightToLeft =>
-                              const FacingPagesLayout(rightToLeft: true),
-                          },
-                          darkMode: _display.darkPages
-                              ? const PdfDarkModeSettings()
-                              : null,
-                          customizeContextMenuItems: (params, items) =>
-                              appendSelectionActions(
-                                items,
-                                enabled:
-                                    params.isTextSelectionEnabled &&
-                                    params
-                                        .textSelectionDelegate
-                                        .isCopyAllowed &&
-                                    params
-                                        .textSelectionDelegate
-                                        .hasSelectedText,
-                                highlightLabel: s['selectionLocalHighlight'],
-                                noteLabel: s['selectionLocalNote'],
-                                onHighlight: () => unawaited(
-                                  _annotateSelection(params, highlight: true),
-                                ),
-                                onNote: () => unawaited(
-                                  _annotateSelection(params, highlight: false),
-                                ),
-                              ),
-                          onPageChanged: _pageChanged,
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          linkHandlerParams: PdfLinkHandlerParams(
-                            onLinkTap: (link) => unawaited(_link(link)),
-                            customPainter: paintRealLinks,
-                          ),
-                          textSelectionParams: PdfTextSelectionParams(
-                            enabled: !_drawing,
-                            onTextSelectionChange: (selection) async {
-                              final version = ++_selectionVersion;
-                              final ranges = await selection
-                                  .getSelectedTextRanges();
-                              if (mounted && version == _selectionVersion) {
-                                _selection = ranges;
-                              }
-                            },
-                          ),
-                          pagePaintCallbacks: [
-                            if (_searcher != null)
-                              _searcher!.pageTextMatchPaintCallback,
-                            _paintNotes,
-                          ],
-                          errorBannerBuilder: (context, error, stack, ref) =>
-                              Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        s['loadFailed'],
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 16),
-                                      FilledButton(
-                                        onPressed: () => setState(() {
-                                          _pageCount = 0;
-                                          _reload++;
-                                        }),
-                                        child: Text(s['retry']),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                        ),
+                      child: Row(
+                        children: [
+                          if (wide && _panelVisible && !_focusMode)
+                            SizedBox(width: 360, child: _panel()),
+                          if (wide && _panelVisible && !_focusMode)
+                            const VerticalDivider(width: 1),
+                          Expanded(child: viewer),
+                        ],
                       ),
                     ),
+                    if (!_focusMode) bottomBar,
                   ],
                 ),
               ),
-              if (!_focusMode)
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!wide) navigation,
-                        if (_drawing)
-                          DrawToolbar(
-                            color: _penColor,
-                            onColor: _setPenColor,
-                            canUndo: _strokeHistory.isNotEmpty && !_saving,
-                            onUndo: () => unawaited(_undoStroke()),
-                            onDone: () => _setDrawing(false),
-                            strings: s,
-                          )
-                        else
-                          Row(
-                            children: [
-                              IconButton(
-                                tooltip: wide
-                                    ? s[_panelVisible
-                                          ? 'readerHidePanel'
-                                          : 'readerShowPanel']
-                                    : s['notes'],
-                                onPressed: ready
-                                    ? () {
-                                        if (wide) {
-                                          _setPanelVisible(!_panelVisible);
-                                        } else {
-                                          _openPanel(3);
-                                        }
-                                      }
-                                    : null,
-                                icon: const Icon(Icons.view_sidebar_outlined),
-                              ),
-                              if (wide)
-                                Expanded(child: navigation)
-                              else
-                                const Spacer(),
-                              IconButton(
-                                tooltip: s['zoomOut'],
-                                onPressed: ready
-                                    ? () => _controller.zoomDown()
-                                    : null,
-                                icon: const Icon(Icons.zoom_out),
-                              ),
-                              IconButton(
-                                tooltip: s['zoomIn'],
-                                onPressed: ready
-                                    ? () => _controller.zoomUp()
-                                    : null,
-                                icon: const Icon(Icons.zoom_in),
-                              ),
-                              IconButton(
-                                tooltip: s['fit'],
-                                onPressed: ready
-                                    ? () => _showPage(
-                                        _page,
-                                        anchor: PdfPageAnchor.all,
-                                      )
-                                    : null,
-                                icon: const Icon(Icons.fit_screen),
-                              ),
-                              if (wide)
-                                Text(
-                                  _saving ? s['saving'] : s['saved'],
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+      ),
+    );
+  }
+
+  bool get _busy => _saving || _sharing || _printing || _copyingPages;
+
+  /// The page fills the screen below the phone's status bar, and the reading
+  /// controls slide over it.
+  Widget _floatingScaffold({
+    required Widget appBar,
+    required Widget viewer,
+    required Widget bottomBar,
+    required bool wide,
+  }) {
+    final hidden = _barsHidden && _canHideBars;
+    final theme = Theme.of(context);
+    final status = MediaQuery.paddingOf(context).top;
+    Widget bar({required bool top, required Widget child}) => IgnorePointer(
+      ignoring: hidden,
+      child: ExcludeFocus(
+        excluding: hidden,
+        child: ExcludeSemantics(
+          excluding: hidden,
+          child: AnimatedSlide(
+            offset: Offset(0, hidden ? (top ? -1 : 1) : 0),
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            child: child,
           ),
         ),
       ),
     );
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            top: status,
+            child: Row(
+              children: [
+                if (wide && _panelVisible) ...[
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: kToolbarHeight,
+                      bottom: _bottomBarHeight,
+                    ),
+                    child: SizedBox(width: 360, child: _panel()),
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(child: viewer),
+              ],
+            ),
+          ),
+          Positioned(
+            top: status,
+            left: 0,
+            right: 0,
+            height: kToolbarHeight,
+            child: bar(
+              top: true,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: appBar,
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: bar(
+              top: false,
+              child: Material(
+                key: _bottomBarKey,
+                color: theme.scaffoldBackgroundColor,
+                child: bottomBar,
+              ),
+            ),
+          ),
+          // Keeps the phone's clock readable, and covers the bar sliding away.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: status,
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: theme.brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: ColoredBox(
+                color:
+                    theme.appBarTheme.backgroundColor ??
+                    theme.colorScheme.surface,
+              ),
+            ),
+          ),
+          if (hidden && _busy)
+            Positioned(
+              top: status,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(semanticsLabel: s['saving']),
+            ),
+        ],
+      ),
+    );
   }
 }
+
+/// Without a painter of its own the viewer tints links itself.
+void _paintNoLinks(
+  Canvas canvas,
+  Rect pageRect,
+  PdfPage page,
+  List<PdfLink> links,
+) {}
 
 /// pdfrx reports every annotation with a comment as a "link". Only tint real
 /// links (a web address or a jump inside the PDF), so highlights, drawings and
