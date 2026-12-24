@@ -38,6 +38,7 @@ import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
 import 'reader_scroll_handle.dart';
 import 'reader_scroll_physics.dart';
+import 'page_glide.dart';
 import 'selection_actions.dart';
 import 'page_thumbnails.dart';
 import 'ink_drawing.dart';
@@ -108,7 +109,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   // Screen pixels per document unit when the document fills the width.
   double _fitZoom = 0;
   double _dragStartY = 0, _movedY = 0, _movedZoom = 0;
-  DateTime? _scrolledAt;
+  final _glide = PageGlide();
   bool _touchStoppedScroll = false;
   final _lineLayer = GlobalKey<LineFocusLayerState>();
   bool _lineFocus = false;
@@ -1411,9 +1412,9 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (!_controller.isReady) return;
     final y = _controller.value.yZoomed, zoom = _controller.value.zoom;
     if (zoom != _movedZoom) {
-      _scrolledAt = null;
+      _glide.clear();
     } else if (y != _movedY) {
-      _scrolledAt = DateTime.now();
+      _glide.moved();
     }
     _movedY = y;
     _movedZoom = zoom;
@@ -1421,11 +1422,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   /// A touch stops a page that is still gliding; that touch is not a tap.
   void _pointerDown(PointerDownEvent event) {
-    final scrolledAt = _scrolledAt;
-    _touchStoppedScroll =
-        scrolledAt != null &&
-        DateTime.now().difference(scrolledAt) <
-            const Duration(milliseconds: 100);
+    _touchStoppedScroll = _glide.isMoving;
     if (_touchStoppedScroll) _controller.stopInteractiveViewerAnimation();
   }
 

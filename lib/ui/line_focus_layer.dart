@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../domain/line_focus.dart';
 import '../domain/page_marks.dart';
 import '../services/page_lines.dart';
+import 'page_glide.dart';
 import 'strings.dart';
 
 /// Covers the pages with a dark layer that leaves only the line being read
@@ -81,7 +82,7 @@ class LineFocusLayerState extends State<LineFocusLayer>
   // Counts the scrolls this layer starts; other scrolling picks a new line.
   int _scrolls = 0;
   bool _scrolling = false;
-  DateTime? _userMovedAt;
+  final _glide = PageGlide();
   Future<void> _steps = Future.value();
   int? _pointer;
   Offset _pointerStart = Offset.zero;
@@ -129,7 +130,7 @@ class LineFocusLayerState extends State<LineFocusLayer>
     if (!zoomed && !scrolled) return;
     _remember();
     if (_scrolling) return;
-    if (!zoomed) _userMovedAt = DateTime.now();
+    if (!zoomed) _glide.moved();
     // Zooming keeps the line while it is still on the screen.
     final band = _target;
     if (zoomed && band != null && band.rect.overlaps(_view.visibleRect)) return;
@@ -399,16 +400,13 @@ class LineFocusLayerState extends State<LineFocusLayer>
   }
 
   void _pointerDown(PointerDownEvent event) {
-    final movedAt = _userMovedAt;
     // A touch that stops a gliding page, a second finger and the other mouse
     // buttons are not taps.
     if (_pointer != null ||
         widget.hasSelection() ||
         (event.kind == PointerDeviceKind.mouse &&
             event.buttons != kPrimaryButton) ||
-        (movedAt != null &&
-            DateTime.now().difference(movedAt) <
-                const Duration(milliseconds: 100))) {
+        _glide.isMoving) {
       _pointer = -1;
       return;
     }

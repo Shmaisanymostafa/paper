@@ -178,9 +178,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
       final finger = await tester.startGesture(blank);
-      await tester.pump(const Duration(milliseconds: 20));
       position = view.value.clone();
-      await tester.pump(const Duration(milliseconds: 80));
+      // Only one frame: on a slow machine more would make this a long press,
+      // which opens a menu.
+      await tester.pump();
       expect(view.value, position);
       await finger.up();
       await tester.pump(const Duration(milliseconds: 400));
