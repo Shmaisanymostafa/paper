@@ -48,6 +48,12 @@ void main() {
               locale: Locale(language),
               supportedLocales: const [Locale('en'), Locale('ar')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              // The layout follows the app window, which can be narrower than
+              // the test surface.
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: size),
+                child: child!,
+              ),
               home: ReaderScreen(
                 repository: repo,
                 document: document,
