@@ -35,6 +35,10 @@ This page holds the detailed feature scope, setup and technical limits. The
   JPEG/PNG files, with corner detection, straightening and clean-up.
 - Favourites filter, reading progress ("Page 12 of 40") on each document,
   folder quick filters for **On this device**.
+- **Line focus**: dims the page around the line being read (one or three lines),
+  moved by taps, scrolling or arrow keys. Lines come from the PDF's text, or from
+  the picture on scanned pages; no text is recognized or stored. Tables, footnotes
+  and unusual layouts can be read in the wrong order.
 - Night pages (inverted page colours, display only) and a two-page view on wide screens.
 - Pen drawing and six highlight/pen colours; highlights, comments and drawings
   already inside a PDF are listed under **In this PDF**.

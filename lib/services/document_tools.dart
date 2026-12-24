@@ -253,6 +253,21 @@ class DocumentTools {
     return PageBox(shown.left, shown.top, shown.width, shown.height);
   }
 
+  /// The page in shades of gray, for finding text in it.
+  static Future<GrayImage> grayPage(pdfium.PdfPage page, double dpi) async {
+    final picture = await _render(page, dpi);
+    final gray = GrayImage(picture.width, picture.height);
+    for (var p = 0; p < gray.pixels.length; p++) {
+      final at = p * 4;
+      gray.pixels[p] =
+          (picture.rgba[at] * 77 +
+              picture.rgba[at + 1] * 151 +
+              picture.rgba[at + 2] * 28) >>
+          8;
+    }
+    return gray;
+  }
+
   static Future<({int width, int height, Uint8List rgba})> _render(
     pdfium.PdfPage page,
     double dpi,
@@ -401,16 +416,7 @@ class DocumentTools {
         final page = pdf.pages[i];
         final existing = await page.loadText();
         if ((existing?.fullText.trim().length ?? 0) > 20) continue;
-        final picture = await _render(page, 250);
-        final gray = GrayImage(picture.width, picture.height);
-        for (var p = 0; p < gray.pixels.length; p++) {
-          final at = p * 4;
-          gray.pixels[p] =
-              (picture.rgba[at] * 77 +
-                  picture.rgba[at + 1] * 151 +
-                  picture.rgba[at + 2] * 28) >>
-              8;
-        }
+        final gray = await grayPage(page, 250);
         checkCancelled();
         final active = reader ??= await (startReader ?? TextReader.start)();
         // Reading a page takes seconds; stop in the middle when asked to.
@@ -429,7 +435,7 @@ class DocumentTools {
         } finally {
           watch.cancel();
         }
-        final x = page.width / picture.width, y = page.height / picture.height;
+        final x = page.width / gray.width, y = page.height / gray.height;
         final found = [
           for (final line in lines)
             for (final w in line.words)

@@ -14,6 +14,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../data/library_repository.dart';
 import '../domain/library.dart';
+import '../domain/line_focus.dart';
 import '../domain/note_changes.dart';
 import '../domain/page_display.dart';
 import '../services/exclusive_pdf_save.dart';
@@ -32,6 +33,7 @@ import 'page_editor_screen.dart';
 import '../domain/page_edit.dart';
 import 'page_display_dialog.dart';
 import 'reader_focus_frame.dart';
+import 'line_focus_layer.dart';
 import 'note_editor_dialog.dart';
 import 'reader_panel_sheet.dart';
 import 'reader_scroll_handle.dart';
@@ -108,6 +110,11 @@ class _ReaderScreenState extends State<ReaderScreen>
   double _dragStartY = 0, _movedY = 0, _movedZoom = 0;
   DateTime? _scrolledAt;
   bool _touchStoppedScroll = false;
+  final _lineLayer = GlobalKey<LineFocusLayerState>();
+  bool _lineFocus = false;
+  double _lineDimness = defaultLineDimness;
+  double _darkLineDimness = defaultDarkLineDimness;
+  int _focusLineCount = 1;
   PaperStrings get s => widget.strings;
 
   @override
@@ -133,6 +140,9 @@ class _ReaderScreenState extends State<ReaderScreen>
           darkPages: state.settings.darkPages,
           highlightLinks: state.settings.highlightLinks,
         );
+        _lineDimness = state.settings.lineDimness;
+        _darkLineDimness = state.settings.darkLineDimness;
+        _focusLineCount = state.settings.focusLineCount;
         if (!_panelChangedLocally) {
           _panelVisible = state.settings.readerPanelVisible;
         }
@@ -170,6 +180,7 @@ class _ReaderScreenState extends State<ReaderScreen>
       Icons.file_download_outlined,
       128,
     ),
+    const _ReaderTool(_lineFocusTool, 'lineFocus', Icons.line_weight, 256),
   ];
 
   bool _toolEnabled(_ReaderTool tool) =>
@@ -234,6 +245,8 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   void _selectTool(String value) {
     switch (value) {
+      case _lineFocusTool:
+        _setLineFocus(!_lineFocus);
       case 'focus':
         setState(() {
           if (_floatingBars) {
@@ -958,9 +971,45 @@ class _ReaderScreenState extends State<ReaderScreen>
       _drawing = on;
       _drawSession.clear();
       if (!on) _strokeHistory.clear();
-      if (on) _focusMode = _barsHidden = false;
+      if (on) _focusMode = _barsHidden = _lineFocus = false;
     });
     if (on) _message('drawHint');
+  }
+
+  void _setLineFocus(bool on) {
+    if (on && (_pageCount == 0 || !_controller.isReady)) return;
+    if (on && _drawing) _setDrawing(false);
+    setState(() {
+      _lineFocus = on;
+      if (on && _canHideBars) _barsHidden = true;
+    });
+  }
+
+  void _zoom(Future<void> Function() zoom) {
+    final lines = _lineLayer.currentState;
+    unawaited(lines == null ? zoom() : lines.zoomAroundLine(zoom));
+  }
+
+  void _stepLine({required bool forward}) =>
+      _lineLayer.currentState?.step(forward: forward);
+
+  void _changeLineFocus({double? dimness, int? lineCount}) {
+    final dark = _display.darkPages;
+    setState(() {
+      if (dimness != null) {
+        dark ? _darkLineDimness = dimness : _lineDimness = dimness;
+      }
+      _focusLineCount = lineCount ?? _focusLineCount;
+    });
+    unawaited(
+      _safely(
+        () => widget.repository.setLineFocus(
+          dimness: dark ? null : dimness,
+          darkDimness: dark ? dimness : null,
+          lineCount: lineCount,
+        ),
+      ),
+    );
   }
 
   void _setPenColor(int color) {
@@ -1217,6 +1266,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     Duration duration = const Duration(milliseconds: 200),
   }) async {
     if (!_controller.isReady) return;
+    final lines = _lineLayer.currentState;
+    if (lines != null && !refit && anchor == null) {
+      if (await lines.showPage(page) || !mounted || !_controller.isReady) {
+        return;
+      }
+    }
     if (_display.spread == PageSpread.single && !refit) {
       return _controller.goToPage(
         pageNumber: page,
@@ -1294,6 +1349,10 @@ class _ReaderScreenState extends State<ReaderScreen>
         dest.command == PdfDestCommand.fit ||
         dest.command == PdfDestCommand.fitB) {
       await _controller.goToDest(dest);
+      await _lineLayer.currentState?.showPage(
+        dest.pageNumber,
+        from: _controller.visibleRect.top,
+      );
       return;
     }
     target.yZoomed += kToolbarHeight;
@@ -1305,19 +1364,25 @@ class _ReaderScreenState extends State<ReaderScreen>
     );
     if (mounted && _controller.isReady) {
       _controller.setCurrentPageNumber(dest.pageNumber);
+      await _lineLayer.currentState?.showPage(
+        dest.pageNumber,
+        from:
+            _controller.visibleRect.top +
+            kToolbarHeight / _controller.currentZoom,
+      );
     }
   }
 
   Future<void> _showMatch(
     PdfViewerController controller,
     PdfTextSearchResult match,
-  ) {
+  ) async {
     final rect = controller.calcRectForRectInsidePage(
       pageNumber: match.pageNumber,
       rect: match.bounds,
     );
     final zoom = controller.currentZoom;
-    return controller.ensureVisible(
+    await controller.ensureVisible(
       _floatingBars
           ? Rect.fromLTRB(
               rect.left,
@@ -1328,6 +1393,7 @@ class _ReaderScreenState extends State<ReaderScreen>
           : rect,
       margin: 50,
     );
+    await _lineLayer.currentState?.showAt(match.pageNumber, match.bounds);
   }
 
   /// With the side panel open there is room for the bars, and hiding them
@@ -1379,7 +1445,8 @@ class _ReaderScreenState extends State<ReaderScreen>
     PdfViewerController controller,
     PdfViewerGeneralTapHandlerDetails details,
   ) {
-    if (details.type != PdfViewerGeneralTapType.tap) return false;
+    // Line focus has its own taps.
+    if (_lineFocus || details.type != PdfViewerGeneralTapType.tap) return false;
     if (_touchStoppedScroll) {
       // The touch may have stopped the page past its end.
       unawaited(
@@ -1394,6 +1461,20 @@ class _ReaderScreenState extends State<ReaderScreen>
       setState(() => _barsHidden = !_barsHidden);
     }
     return false;
+  }
+
+  /// The viewer would scroll with these keys.
+  bool? _lineKey(
+    PdfViewerKeyHandlerParams params,
+    LogicalKeyboardKey key,
+    bool isRealKeyPress,
+  ) {
+    if (key != LogicalKeyboardKey.arrowDown &&
+        key != LogicalKeyboardKey.arrowUp) {
+      return null;
+    }
+    _stepLine(forward: key == LogicalKeyboardKey.arrowDown);
+    return true;
   }
 
   VoidCallback? _turnPage({required bool forward}) {
@@ -1880,7 +1961,9 @@ class _ReaderScreenState extends State<ReaderScreen>
               ),
             const PopupMenuDivider(),
             PopupMenuItem<String>(enabled: false, child: Text(s['fileTools'])),
-            for (final tool in _tools.where((tool) => tool.bit >= 16))
+            for (final tool in _tools.where(
+              (tool) => tool.bit >= 16 && tool.id != _lineFocusTool,
+            ))
               PopupMenuItem(
                 value: tool.id,
                 enabled: _toolEnabled(tool),
@@ -1936,6 +2019,13 @@ class _ReaderScreenState extends State<ReaderScreen>
               value: 'display',
               enabled: _pinsReady,
               child: _toolLabel(Icons.auto_stories_outlined, 'pageDisplay'),
+            ),
+            PopupMenuItem(
+              value: _lineFocusTool,
+              child: _toolLabel(
+                _lineFocus ? Icons.check : Icons.line_weight,
+                'lineFocus',
+              ),
             ),
             PopupMenuItem(
               value: 'focus',
@@ -2019,11 +2109,15 @@ class _ReaderScreenState extends State<ReaderScreen>
                 onInteractionStart: _floatingBars ? _dragStarted : null,
                 onInteractionUpdate: _floatingBars ? _dragUpdated : null,
                 onGeneralTap: _floatingBars ? _tapped : null,
+                onKey: _lineFocus ? _lineKey : null,
                 backgroundColor: Theme.of(context)
                     .colorScheme
                     .surfaceContainerHighest,
                 linkHandlerParams: PdfLinkHandlerParams(
-                  onLinkTap: (link) => unawaited(_link(link)),
+                  onLinkTap: (link) {
+                    // Taps move the clear line, so links wait.
+                    if (!_lineFocus) unawaited(_link(link));
+                  },
                   customPainter: _display.highlightLinks
                       ? paintRealLinks
                       : _paintNoLinks,
@@ -2065,6 +2159,28 @@ class _ReaderScreenState extends State<ReaderScreen>
             ),
           ),
         ),
+        if (_lineFocus && ready && _controller.isReady)
+          Positioned.fill(
+            child: LineFocusLayer(
+              key: _lineLayer,
+              controller: _controller,
+              strings: s,
+              dimness: _display.darkPages ? _darkLineDimness : _lineDimness,
+              lineCount: _focusLineCount,
+              rtl:
+                  s.isArabic || _display.spread == PageSpread.facingRightToLeft,
+              hasSelection: () => _selection.isNotEmpty,
+              topInset: _floatingBars && !(_barsHidden && _canHideBars)
+                  ? kToolbarHeight
+                  : 0,
+              onMiddleTap: () {
+                if (_canHideBars) setState(() => _barsHidden = !_barsHidden);
+              },
+              onStep: _hideBars,
+              onSettings: _changeLineFocus,
+              onClose: () => _setLineFocus(false),
+            ),
+          ),
         if (ready && _controller.isReady)
           Positioned.fill(
             child: ReaderScrollHandle(
@@ -2119,12 +2235,12 @@ class _ReaderScreenState extends State<ReaderScreen>
                   if (wide) Expanded(child: navigation) else const Spacer(),
                   IconButton(
                     tooltip: s['zoomOut'],
-                    onPressed: ready ? () => _controller.zoomDown() : null,
+                    onPressed: ready ? () => _zoom(_controller.zoomDown) : null,
                     icon: const Icon(Icons.zoom_out),
                   ),
                   IconButton(
                     tooltip: s['zoomIn'],
-                    onPressed: ready ? () => _controller.zoomUp() : null,
+                    onPressed: ready ? () => _zoom(_controller.zoomUp) : null,
                     icon: const Icon(Icons.zoom_in),
                   ),
                   IconButton(
@@ -2152,6 +2268,10 @@ class _ReaderScreenState extends State<ReaderScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (_lineFocus) {
+          _setLineFocus(false);
+          return;
+        }
         await _closeReader();
       },
       child: ReaderFocusFrame(
@@ -2159,6 +2279,8 @@ class _ReaderScreenState extends State<ReaderScreen>
         onRestore: () => setState(() => _focusMode = false),
         restoreLabel: s['readerShowControls'],
         onSearch: ready ? _findText : null,
+        onLeaveLines: _lineFocus ? () => _setLineFocus(false) : null,
+        onStepLine: _lineFocus ? _stepLine : null,
         child: _floatingBars
             ? _floatingScaffold(
                 appBar: appBar,
@@ -2325,6 +2447,8 @@ void paintRealLinks(
     }
   }
 }
+
+const _lineFocusTool = 'lineFocus';
 
 String _noteId() =>
     '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';

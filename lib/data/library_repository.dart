@@ -11,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../domain/library.dart';
+import '../domain/line_focus.dart';
 import '../domain/page_display.dart';
 
 class LibraryRepository {
@@ -411,8 +412,29 @@ class LibraryRepository {
     ),
   );
 
+  Future<PaperLibrary> setLineFocus({
+    double? dimness,
+    double? darkDimness,
+    int? lineCount,
+  }) {
+    if ((dimness != null && !isLineDimness(dimness)) ||
+        (darkDimness != null && !isLineDimness(darkDimness)) ||
+        (lineCount != null && !isLineCount(lineCount))) {
+      throw const LibraryFormatException('Invalid line focus settings.');
+    }
+    return _mutate(
+      (state) => state.copyWith(
+        settings: state.settings.copyWith(
+          lineDimness: dimness,
+          darkLineDimness: darkDimness,
+          focusLineCount: lineCount,
+        ),
+      ),
+    );
+  }
+
   Future<PaperLibrary> setPinnedTools(int mask) {
-    if (mask < 0 || mask > 255) {
+    if (mask < 0 || mask > 511) {
       throw const LibraryFormatException('Invalid pinned tools.');
     }
     return _mutate(

@@ -6,6 +6,20 @@ by this repository review. `0.1.0-beta.5+5` is the current candidate version in
 
 ## Unreleased
 
+### Line focus — 2026-12-24
+
+- **Line focus** (reader menu, and it can be pinned to the toolbar) dims the
+  page and leaves only the line you are reading clear. Tap low on the page for
+  the next line and high for the previous one, or use the up and down arrow keys.
+  The page scrolls by itself, and scrolling freely moves the clear line too.
+- It follows columns, from right to left on Arabic pages, and finds lines on
+  scanned pages, also when they are a little crooked. Where there are no lines,
+  such as on a photo, drag a plain band.
+- Choose how dark the rest gets, separately for dark pages, and keep one or
+  three lines clear. Leave with the close button, Back or Escape.
+- While it is on, a tap in the middle of a phone screen shows or hides the bars,
+  and links do not open.
+
 ### Scrolling and full view reading — 2026-12-23
 
 - **Fast swipes keep going** on Android and iOS. A hard swipe used to stop after

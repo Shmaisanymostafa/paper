@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'line_focus.dart';
 import 'page_display.dart';
 
 const librarySchema = 1;
@@ -58,10 +59,15 @@ class PaperSettings {
     this.pageSpread = PageSpread.single,
     this.darkPages = false,
     this.highlightLinks = false,
+    this.lineDimness = defaultLineDimness,
+    this.darkLineDimness = defaultDarkLineDimness,
+    this.focusLineCount = 1,
   });
   final Appearance appearance;
   final String language;
-  // Eight stable reader tool bits. Unknown bits are rejected when loading.
+  // Nine stable reader tool bits. Unknown bits are rejected when loading. The
+  // ninth is stored on its own, because older versions share this file and
+  // accept only eight.
   final int pinnedTools;
   final bool readerPanelVisible;
   final bool libraryRailCollapsed;
@@ -73,6 +79,11 @@ class PaperSettings {
 
   /// Tints links on the page. They open when tapped either way.
   final bool highlightLinks;
+
+  /// Line focus: how dark the rest of the page gets, on light and on dark
+  /// pages, and how many lines stay clear (1 or 3).
+  final double lineDimness, darkLineDimness;
+  final int focusLineCount;
   PaperSettings copyWith({
     Appearance? appearance,
     String? language,
@@ -84,6 +95,9 @@ class PaperSettings {
     PageSpread? pageSpread,
     bool? darkPages,
     bool? highlightLinks,
+    double? lineDimness,
+    double? darkLineDimness,
+    int? focusLineCount,
   }) => PaperSettings(
     appearance: appearance ?? this.appearance,
     language: language ?? this.language,
@@ -95,11 +109,15 @@ class PaperSettings {
     pageSpread: pageSpread ?? this.pageSpread,
     darkPages: darkPages ?? this.darkPages,
     highlightLinks: highlightLinks ?? this.highlightLinks,
+    lineDimness: lineDimness ?? this.lineDimness,
+    darkLineDimness: darkLineDimness ?? this.darkLineDimness,
+    focusLineCount: focusLineCount ?? this.focusLineCount,
   );
   Map<String, Object?> toJson() => {
     'appearance': appearance.name,
     'language': language,
-    'pinnedTools': pinnedTools,
+    'pinnedTools': pinnedTools & 255,
+    'lineFocusPinned': pinnedTools & 256 != 0,
     'readerPanelVisible': readerPanelVisible,
     'libraryRailCollapsed': libraryRailCollapsed,
     'highlightColor': highlightColor,
@@ -107,6 +125,9 @@ class PaperSettings {
     'pageSpread': pageSpread.name,
     'darkPages': darkPages,
     'highlightLinks': highlightLinks,
+    'lineDimness': lineDimness,
+    'darkLineDimness': darkLineDimness,
+    'focusLineCount': focusLineCount,
   };
   factory PaperSettings.fromJson(Map<String, dynamic> json) {
     final appearance = json['appearance'];
@@ -120,6 +141,10 @@ class PaperSettings {
     // right to left in Arabic.
     final darkPages = json['darkPages'] ?? json['nightPages'] ?? false;
     final highlightLinks = json['highlightLinks'] ?? false;
+    final lineFocusPinned = json['lineFocusPinned'] ?? false;
+    final lineDimness = json['lineDimness'] ?? defaultLineDimness;
+    final darkLineDimness = json['darkLineDimness'] ?? defaultDarkLineDimness;
+    final focusLineCount = json['focusLineCount'] ?? 1;
     final pageSpread =
         json['pageSpread'] ??
         (json['twoPages'] == true
@@ -137,6 +162,10 @@ class PaperSettings {
         !PageSpread.values.any((v) => v.name == pageSpread) ||
         darkPages is! bool ||
         highlightLinks is! bool ||
+        lineFocusPinned is! bool ||
+        !isLineDimness(lineDimness) ||
+        !isLineDimness(darkLineDimness) ||
+        !isLineCount(focusLineCount) ||
         pinnedTools is! int ||
         pinnedTools < 0 ||
         pinnedTools > 255) {
@@ -145,7 +174,7 @@ class PaperSettings {
     return PaperSettings(
       appearance: Appearance.values.firstWhere((v) => v.name == appearance),
       language: language as String,
-      pinnedTools: pinnedTools,
+      pinnedTools: pinnedTools | (lineFocusPinned ? 256 : 0),
       readerPanelVisible: readerPanelVisible,
       libraryRailCollapsed: libraryRailCollapsed,
       highlightColor: highlightColor as int,
@@ -153,6 +182,9 @@ class PaperSettings {
       pageSpread: PageSpread.values.firstWhere((v) => v.name == pageSpread),
       darkPages: darkPages,
       highlightLinks: highlightLinks,
+      lineDimness: (lineDimness as num).toDouble(),
+      darkLineDimness: (darkLineDimness as num).toDouble(),
+      focusLineCount: focusLineCount as int,
     );
   }
 }
