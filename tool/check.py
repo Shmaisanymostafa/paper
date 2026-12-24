@@ -27,7 +27,7 @@ def main() -> None:
         ['flutter', 'test', '--no-pub'],
     ]
     if args.device:
-        for test in ('offline_reader_test.dart', 'reader_toolbar_test.dart', 'reader_scrolling_test.dart', 'editing_tools_test.dart'):
+        for test in ('offline_reader_test.dart', 'reader_toolbar_test.dart', 'reader_scrolling_test.dart', 'line_focus_test.dart', 'editing_tools_test.dart'):
             commands.append(['flutter', 'test', '--no-pub', f'integration_test/{test}', '-d', args.device])
     for command in commands:
         print('+ ' + ' '.join(command), flush=True)

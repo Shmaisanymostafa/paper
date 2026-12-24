@@ -13,6 +13,8 @@ class ReaderFocusFrame extends StatelessWidget {
     required this.restoreLabel,
     required this.child,
     this.onSearch,
+    this.onLeaveLines,
+    this.onStepLine,
     super.key,
   });
   final bool focused;
@@ -21,10 +23,22 @@ class ReaderFocusFrame extends StatelessWidget {
   final Widget child;
   final VoidCallback? onSearch;
 
+  /// Set while line focus is on: Escape leaves it before anything else.
+  final VoidCallback? onLeaveLines;
+  final void Function({required bool forward})? onStepLine;
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      if (focused) const SingleActivator(LogicalKeyboardKey.escape): onRestore,
+      if (onLeaveLines != null || focused)
+        const SingleActivator(LogicalKeyboardKey.escape):
+            onLeaveLines ?? onRestore,
+      if (onStepLine != null) ...{
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            onStepLine!(forward: true),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            onStepLine!(forward: false),
+      },
       if (onSearch != null) ...{
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             onSearch!,
